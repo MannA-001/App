@@ -80,6 +80,8 @@ const CONST_RUNTIME: ConstRuntime = {
         SCREENS.WORKSPACE.MEMBERS_ROLE,
         SCREENS.WORKSPACE.DYNAMIC_CATEGORIES_BULK_VISIBLE_TO,
         SCREENS.PRE_MOUNT_BUFFER,
+        // Test Tools opens over the page the user is on, so a forced re-auth (e.g. SAML) must return to that page, not to the modal.
+        ...Object.values(SCREENS.TEST_TOOLS_MODAL),
         ...Object.values(SCREENS.MULTIFACTOR_AUTHENTICATION),
     ],
 };

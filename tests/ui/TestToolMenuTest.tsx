@@ -133,10 +133,16 @@ jest.mock('@userActions/Network', () => ({
     setShouldSimulatePoorConnection: jest.fn(),
 }));
 
+const mockInvalidateAuthToken = jest.fn();
 jest.mock('@userActions/Session', () => ({
     expireSessionWithDelay: jest.fn(),
-    invalidateAuthToken: jest.fn(),
+    invalidateAuthToken: () => mockInvalidateAuthToken(),
     invalidateCredentials: jest.fn(),
+}));
+
+const mockReconnect = jest.fn();
+jest.mock('@userActions/Reconnect', () => ({
+    reconnect: () => mockReconnect(),
 }));
 
 jest.mock('@userActions/User', () => ({
@@ -386,5 +392,24 @@ describe('TestToolMenu beta overrides', () => {
         // Then Nothing is dismissed, because there is no modal open in this context, and the page opens over Troubleshoot
         expect(mockDismissModal).not.toHaveBeenCalled();
         expect(mockNavigate).toHaveBeenCalledWith(`${ROUTES.SETTINGS_TROUBLESHOOT}/${DYNAMIC_ROUTES.BETA_OVERRIDES.path}`);
+    });
+});
+
+describe('TestToolMenu invalidate auth token', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    it('sends a request right after invalidating the token so reauthentication starts without waiting for another request', () => {
+        // Given the Test Tools menu, where Invalidate is used to check reauthentication (e.g. the SAML redirect)
+        render(<TestToolMenu serverPageRoute={ROUTES.SETTINGS_TROUBLESHOOT_SERVER} />);
+
+        // When Invalidate is pressed
+        fireEvent.press(screen.getByText('initialSettingsPage.troubleshoot.invalidate'));
+
+        // Then the token is invalidated and a request goes out right away, because reauthentication only starts when a request comes back 407
+        expect(mockInvalidateAuthToken).toHaveBeenCalledTimes(1);
+        expect(mockReconnect).toHaveBeenCalledTimes(1);
+        expect(mockInvalidateAuthToken.mock.invocationCallOrder.at(0)).toBeLessThan(mockReconnect.mock.invocationCallOrder.at(0) ?? 0);
     });
 });

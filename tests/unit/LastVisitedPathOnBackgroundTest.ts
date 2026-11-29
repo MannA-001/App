@@ -70,4 +70,18 @@ describe('saveCurrentPathBeforeBackground', () => {
 
         expect(await getOnyxValue(ONYXKEYS.LAST_VISITED_PATH)).toBe('/settings/profile');
     });
+
+    it('keeps the page under the Test Tools modal so a forced SAML re-auth returns there instead of to the modal', async () => {
+        // Given the Test Tools modal open over a filtered Reports page
+        // The navigator only ever reads routes and names, so a partial state stands in for a rehydrated one.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        mockRootState(getAdaptedStateFromPath(`/test-tools?backTo=${encodeURIComponent('/search?q=status:outstanding')}` as Route) as unknown as NavigationState);
+
+        // When the current path is saved
+        saveCurrentPathBeforeBackground();
+        await waitForBatchedUpdates();
+
+        // Then the saved path is still the Reports page, which is where the SAML sign-in returns to
+        expect(await getOnyxValue(ONYXKEYS.LAST_VISITED_PATH)).toBe('/search?q=status:outstanding');
+    });
 });

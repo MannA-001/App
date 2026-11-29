@@ -15,6 +15,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import variables from '@styles/variables';
 
 import {setShouldFailAllRequests, setShouldForceOffline, setShouldSimulatePoorConnection} from '@userActions/Network';
+import {reconnect} from '@userActions/Reconnect';
 import {expireSessionWithDelay, invalidateAuthToken, invalidateCredentials} from '@userActions/Session';
 import {getBackToParam} from '@userActions/TestTool';
 import {setIsDebugModeEnabled, setShouldHideEnvironmentBadge, setShouldShowBranchNameInTitle} from '@userActions/User';
@@ -135,7 +136,11 @@ function TestToolMenu({serverPageRoute}: TestToolMenuProps) {
                         <Button
                             sentryLabel={CONST.SENTRY_LABEL.TEST_TOOL_MENU.INVALIDATE_AUTH_TOKEN}
                             size={CONST.BUTTON_SIZE.SMALL}
-                            onPress={() => invalidateAuthToken()}
+                            onPress={() => {
+                                invalidateAuthToken();
+                                // Reauthentication only starts when a request comes back 407, so send one now instead of waiting for the next one.
+                                reconnect();
+                            }}
                         >
                             <Button.Text>{translate('initialSettingsPage.troubleshoot.invalidate')}</Button.Text>
                         </Button>
