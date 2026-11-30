@@ -1,0 +1,16 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: 'ThisTextNeverAppears'
+    timeout: 45000
+    optional: true
+- takeScreenshot: smoke-45s
+- extendedWaitUntil:
+    visible: 'ThisTextNeverAppears'
+    timeout: 30000
+    optional: true
+- takeScreenshot: smoke-75s
