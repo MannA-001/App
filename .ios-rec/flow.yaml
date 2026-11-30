@@ -1,0 +1,30 @@
+appId: ${APP_ID}
+---
+# Warm-up: the first JS load from Metro takes minutes on the Intel runner.
+- launchApp:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: 'Continue'
+    timeout: 480000
+- stopApp
+# A: cold start from the magic link while signed out. Fake code, so sign-in fails.
+- openLink: "new-expensify://v/18916880/123456?exitTo=r/8754212372835716"
+- extendedWaitUntil:
+    visible: 'Continue'
+    timeout: 480000
+    optional: true
+- takeScreenshot: A-cold-ready
+- extendedWaitUntil:
+    visible: 'ThisTextNeverAppears'
+    timeout: 20000
+    optional: true
+- takeScreenshot: A-cold-plus20s
+# B: warm, app already on the sign-in page, link arrives as a url event.
+- openLink: "new-expensify://v/18916880/123456?exitTo=r/8754212372835716"
+- extendedWaitUntil:
+    visible: 'ThisTextNeverAppears'
+    timeout: 30000
+    optional: true
+- takeScreenshot: B-warm-30s

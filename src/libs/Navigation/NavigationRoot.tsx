@@ -284,6 +284,7 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
             return;
         }
         const currentRoute = navigationRef.getCurrentRoute();
+        console.log('[PROBE] screen', currentRoute?.name, JSON.stringify(currentRoute?.params ?? {}));
         Sentry.addBreadcrumb({message: `[NAVIGATION] screen: ${currentRoute?.name}, params: ${JSON.stringify(currentRoute?.params ?? {})}`, category: 'navigation'});
         setNewDotScreenContext();
 

@@ -499,6 +499,7 @@ function openReportFromDeepLink(
         route = '';
     }
 
+    console.log('[PROBE] openReportFromDeepLink', JSON.stringify({url, reportID, route, isAuthenticated, isPublic: isPublicScreenRoute(route)}));
     // If we are not authenticated and are navigating to a public screen, we don't want to navigate again to the screen after sign-in/sign-up
     if (!isAuthenticated && isPublicScreenRoute(route)) {
         return;
@@ -529,7 +530,9 @@ function openReportFromDeepLink(
     }
 
     // Navigate to the report after sign-in/sign-up.
+    console.log('[PROBE] queued post-sign-in navigation', route);
     waitForUserSignIn().then(() => {
+        console.log('[PROBE] post-sign-in navigation fired', route);
         // A Submit-via-PDF secure access link must reach the report regardless of onboarding status: the report screen
         // is where JoinReportViaSecureLink runs, and onboarding is suppressed for secure-link visitors. The generic
         // handling below intentionally drops deep links for users who still need to onboard, so branch out first.

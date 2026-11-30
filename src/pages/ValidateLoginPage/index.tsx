@@ -24,6 +24,7 @@ function ValidateLoginPage({
 
     useEffect(() => {
         // Wait till navigation becomes available
+        console.log('[PROBE] ValidateLoginPage mount', JSON.stringify({accountID, exitTo, authTokenType: session?.authTokenType, hasToken: !!session?.authToken}));
         Navigation.isNavigationReady().then(() => {
             if (session?.authToken && session?.authTokenType !== CONST.AUTH_TOKEN_TYPES.ANONYMOUS) {
                 // If already signed in, do not show the validate code if not on web,
@@ -41,6 +42,7 @@ function ValidateLoginPage({
     }, []);
 
     useEffect(() => {
+        console.log('[PROBE] autoAuthState', session?.autoAuthState);
         if (session?.autoAuthState !== CONST.AUTO_AUTH_STATE.FAILED) {
             return;
         }

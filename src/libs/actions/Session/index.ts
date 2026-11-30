@@ -1722,8 +1722,11 @@ function waitForUserSignIn(): Promise<boolean> {
 }
 
 function handleExitToNavigation(exitTo: Route) {
+    console.log('[PROBE] handleExitToNavigation queued', exitTo);
     waitForUserSignIn().then(() => {
+        console.log('[PROBE] handleExitToNavigation signed in');
         Navigation.waitForProtectedRoutes().then(() => {
+            console.log('[PROBE] handleExitToNavigation navigating', exitTo, 'canGoBack', navigationRef.canGoBack());
             if (navigationRef.canGoBack()) {
                 Navigation.pop(navigationRef.getRootState().key);
             } else {

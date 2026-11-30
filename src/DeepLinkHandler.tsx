@@ -120,6 +120,7 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
                 }
 
                 initialUrlProcessed.current = true;
+                console.log('[PROBE] initialURL', JSON.stringify({url, isCurrentlyAuthenticated}));
                 onInitialUrl(url ?? null);
 
                 if (url) {
@@ -174,6 +175,7 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
                 Log.info('[Deep link] Concierge personal details are empty when processing URL change', false, {url: state.url});
             }
             const isCurrentlyAuthenticated = hasAuthToken();
+            console.log('[PROBE] urlEvent', JSON.stringify({url: state.url, isCurrentlyAuthenticated}));
             // A Submit-via-PDF secure access link can arrive while the app is already running (warm), where
             // getInitialURL() is empty. Record it so onboarding suppression has a session-sticky signal, the same
             // way the cold path does via onInitialUrl above. Scoped to secure links so other deep links are unaffected.
