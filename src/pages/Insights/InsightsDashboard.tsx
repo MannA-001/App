@@ -1,6 +1,7 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import BlockingView from '@components/BlockingViews/BlockingView';
 import FullPageErrorView from '@components/BlockingViews/FullPageErrorView';
+import ChartTooltipClipBoundary from '@components/Charts/components/ChartTooltipClipBoundary';
 import {ChartCaptureContext} from '@components/Charts/context/ChartCaptureContext';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import TabRootScrollViewMarker from '@components/Navigation/TabBarBottomContent/TabRootScrollViewMarker';
@@ -583,7 +584,11 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                     />
                 </View>
                 {!shouldUseNarrowLayout && dashboardControls}
-                <View style={styles.flex1}>
+                {/* Charts scroll under the fixed top bar and controls, so their tooltips are clipped at its bottom edge. */}
+                <ChartTooltipClipBoundary
+                    enabled
+                    style={styles.flex1}
+                >
                     <Animated.View
                         key={state}
                         entering={FadeIn.duration(CONST.SEARCH.ANIMATION.FADE_DURATION)}
@@ -612,7 +617,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                             {shouldUseNarrowLayout && dashboardControls}
                         </InsightsDashboardContent>
                     </Animated.View>
-                </View>
+                </ChartTooltipClipBoundary>
             </ScreenWrapper>
         </ChartCaptureContext.Provider>
     );

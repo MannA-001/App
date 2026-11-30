@@ -398,6 +398,7 @@ function SearchPageNarrow({
                                                 handleSearch={handleSearchAction}
                                                 isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
                                                 onSearchListScroll={scrollHandler}
+                                                headerOffset={topBarOffset}
                                                 onDestinationVisible={endSubmitNavigationSpans}
                                                 onContentReady={onSearchContentReady}
                                                 hasFilterBars={hasFilterBars}
@@ -435,6 +436,7 @@ function SearchPageNarrow({
                                                 searchResults={contentSearchResults}
                                                 queryJSON={contentQueryJSON}
                                                 onSearchListScroll={scrollHandler}
+                                                headerOffset={topBarOffset}
                                                 contentContainerStyle={contentContainerStyle}
                                                 handleSearch={handleSearchAction}
                                                 isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
