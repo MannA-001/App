@@ -1,5 +1,6 @@
 import FullPageErrorView from '@components/BlockingViews/FullPageErrorView';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
+import ChartTooltipClipBoundary from '@components/Charts/components/ChartTooltipClipBoundary';
 import useTabRootScrollProps from '@components/Navigation/TabBarBottomContent/useTabRootScrollProps';
 import SearchRowSkeleton from '@components/Skeletons/SearchRowSkeleton';
 import {useWideRHPActions} from '@components/WideRHPContextProvider';
@@ -26,6 +27,7 @@ import useSearchShouldCalculateTotals, {getSearchRequestOffsetForMissingAllMatch
 import useSearchTransactions from '@hooks/useSearchTransactions';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useStableArrayReference from '@hooks/useStableArrayReference';
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
@@ -107,6 +109,7 @@ import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {NativeScrollEvent, NativeSyntheticEvent, StyleProp, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
+import type {SharedValue} from 'react-native-reanimated';
 import type {ValueOf} from 'type-fest';
 
 import {findFocusedRoute, useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
@@ -114,7 +117,7 @@ import * as Sentry from '@sentry/react-native';
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
-import Animated, {useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
+import Animated, {useAnimatedStyle, useDerivedValue, useSharedValue, withTiming} from 'react-native-reanimated';
 
 import type {ReportActionListItemType, SearchListItem, TransactionGroupListItemType, TransactionListItemType} from './SearchList/ListItem/types';
 import type {CommonSearchViewProps} from './searchViewProps';
@@ -154,6 +157,9 @@ type SearchProps = {
 
     hasFilterBars?: boolean;
     onSearchListScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+
+    /** Top offset of the narrow page's floating header, which slides out of view on scroll (chart tooltips are clipped below it) */
+    headerOffset?: SharedValue<number>;
     contentContainerStyle?: StyleProp<ViewStyle>;
     searchResults?: SearchResults;
     handleSearch: (value: SearchParams) => void;
@@ -172,6 +178,7 @@ function Search({
     hasFilterBars,
     searchResults,
     onSearchListScroll,
+    headerOffset,
     contentContainerStyle,
     handleSearch,
     isMobileSelectionModeEnabled,
@@ -187,6 +194,10 @@ function Search({
     const {isSmallScreenWidth, shouldUseNarrowLayout, isLargeScreenWidth, isInLandscapeMode} = useResponsiveLayout();
     const searchListContentContainerStyle = useSearchListContentContainerStyle(!!hasFilterBars);
     const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
+    const headerRestingOffset = StyleUtils.searchHeaderDefaultOffset;
+    // How far the floating header has slid from where it rests, so chart tooltips stay clipped right below it
+    const headerShift = useDerivedValue(() => (headerOffset ? headerOffset.get() - headerRestingOffset : 0));
     const chartTabRootScrollProps = useTabRootScrollProps(styles.flexGrow1, {fillsVisibleArea: true});
     const chartScrollLockStyle = useSearchListScrollLockStyle();
     const chartScrollViewRef = useRegisterSearchScrollView();
@@ -1627,30 +1638,38 @@ function Search({
 
         return (
             <SearchScopeProvider>
-                <Animated.ScrollView
-                    ref={chartScrollViewRef}
-                    style={[styles.flex1, chartScrollLockStyle]}
-                    {...chartTabRootScrollProps}
-                    onScroll={onSearchListScroll}
-                    onLayout={onLayoutChart}
-                    scrollEventThrottle={CONST.TIMING.MIN_SMOOTH_SCROLL_EVENT_THROTTLE}
+                {/* The filter bar stays above the chart (on narrow it floats over the chart's top padding), so tooltips are clipped below it. */}
+                <ChartTooltipClipBoundary
+                    enabled
+                    topInset={shouldUseNarrowLayout && searchListContentContainerStyle ? StyleUtils.getSearchNarrowHeaderHeight(!!hasFilterBars) : 0}
+                    topInsetShift={shouldUseNarrowLayout && searchListContentContainerStyle ? headerShift : undefined}
+                    style={styles.flex1}
                 >
-                    <View style={[listContainerStyle, styles.mh4, styles.mb4, styles.flex1]}>
-                        <SearchChartWrapper
-                            title={chartTitle}
-                            groupBy={validGroupBy}
-                        >
-                            <SearchChartView
-                                queryJSON={shownQueryJSON}
-                                view={view}
+                    <Animated.ScrollView
+                        ref={chartScrollViewRef}
+                        style={[styles.flex1, chartScrollLockStyle]}
+                        {...chartTabRootScrollProps}
+                        onScroll={onSearchListScroll}
+                        onLayout={onLayoutChart}
+                        scrollEventThrottle={CONST.TIMING.MIN_SMOOTH_SCROLL_EVENT_THROTTLE}
+                    >
+                        <View style={[listContainerStyle, styles.mh4, styles.mb4, styles.flex1]}>
+                            <SearchChartWrapper
+                                title={chartTitle}
                                 groupBy={validGroupBy}
-                                data={sortedData}
-                                isLoading={shouldShowLoadingState}
-                                shouldDrillDownOnPress={isShowingCurrentSearchResults}
-                            />
-                        </SearchChartWrapper>
-                    </View>
-                </Animated.ScrollView>
+                            >
+                                <SearchChartView
+                                    queryJSON={shownQueryJSON}
+                                    view={view}
+                                    groupBy={validGroupBy}
+                                    data={sortedData}
+                                    isLoading={shouldShowLoadingState}
+                                    shouldDrillDownOnPress={isShowingCurrentSearchResults}
+                                />
+                            </SearchChartWrapper>
+                        </View>
+                    </Animated.ScrollView>
+                </ChartTooltipClipBoundary>
             </SearchScopeProvider>
         );
     }
