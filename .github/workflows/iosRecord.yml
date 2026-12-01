@@ -1,0 +1,141 @@
+# Records an iOS simulator video of a Maestro flow. Pushed only to ios-rec/** branches on the fork.
+# Native app = Expensify's prebuilt "New Expensify Dev" simulator build from the public Rock S3 cache
+# (name in .ios-rec/artifact.txt), so nothing native is compiled.
+# JS:
+#   fast (default): .ios-rec/bundle.txt names a prebuilt Hermes bundle in the fork release "ios-rec-bundles"
+#                   (built on the PC by build-ios-js.sh); fake-metro.py serves it on :8081. No npm ci, no Metro.
+#   slow: no bundle.txt -> npm ci + real Metro on this branch's JS.
+name: iOS record
+
+on:
+  push:
+    branches: ['ios-rec/**']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    # The prebuilt app is universal (x86_64 + arm64). Race Apple silicon (fast, sometimes no capacity) against
+    # Intel (slow, always available); the first to upload its recording cancels the other.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      actions: write
+      contents: read
+    timeout-minutes: 90
+    env:
+      STANDALONE_NEW_DOT: 'true'
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+      # The XCTest driver takes minutes to come up on the Intel runner
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '600000'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .ios-rec
+            .nvmrc
+
+      - name: Pick mode
+        run: |
+          if [ -f .ios-rec/bundle.txt ]; then echo "FAST=1" >> "$GITHUB_ENV"; else echo "FAST=0" >> "$GITHUB_ENV"; fi
+
+      - name: Download prebuilt simulator app
+        run: |
+          ARTIFACT=$(tr -d '[:space:]' < .ios-rec/artifact.txt)
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o app.zip "https://ad-hoc-expensify-cash.s3.us-east-1.amazonaws.com/rock-artifacts/${ARTIFACT}.zip"
+          mkdir -p prebuilt && unzip -q app.zip -d prebuilt
+          # Rock wraps the .app as app.tar.gz inside the zip
+          for t in prebuilt/*.tar.gz; do [ -e "$t" ] && tar -xzf "$t" -C prebuilt; done
+          APP=$(find prebuilt -maxdepth 4 -name '*.app' -type d | head -1)
+          [ -n "$APP" ] || { find prebuilt -maxdepth 3; exit 1; }
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          echo "BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" >> "$GITHUB_ENV"
+
+      - name: Boot simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | test("^iPhone 1[5-7]( Pro)?$"))] | last | .udid')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          # Boot finishes in the background while the JS is prepared
+          xcrun simctl boot "$UDID"
+
+      - name: Fast JS - download prebuilt bundle and serve it
+        if: env.FAST == '1'
+        run: |
+          mkdir -p out js
+          gh release download ios-rec-bundles -R "$GITHUB_REPOSITORY" -p "$(tr -d '[:space:]' < .ios-rec/bundle.txt).tar.gz" -O js.tar.gz
+          tar -xzf js.tar.gz -C js && ls -la js
+          nohup python3 .ios-rec/fake-metro.py js out/server.log > out/server.out 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8081/status && exit 0; sleep 1; done; exit 1
+
+      - name: Slow JS - full checkout and npm ci
+        if: env.FAST == '0'
+        run: |
+          git sparse-checkout disable
+          npm ci --no-audit --no-fund
+
+      - name: Slow JS - start Metro and prebuild the bundle
+        if: env.FAST == '0'
+        run: |
+          nohup npx rock start --port 8081 < /dev/null > metro.log 2>&1 &
+          for i in $(seq 1 120); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 600 'http://localhost:8081/index.bundle?platform=ios&dev=true' || true)
+            [ "$code" = "200" ] && echo "bundle ready after $i tries" && exit 0
+            sleep 5
+          done
+          tail -50 metro.log; exit 1
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o maestro.zip https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.13.0/maestro.zip
+          unzip -q maestro.zip -d "$HOME"
+          echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Install app on simulator
+        run: |
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+
+      - name: Record flow
+        run: |
+          mkdir -p out
+          # JS console.log reaches the unified log through RCTLog (and metro.log in slow mode)
+          xcrun simctl spawn "$UDID" log stream --style compact --level debug --predicate "process == \"$(basename "$APP" .app)\"" > out/app-stream.log 2>&1 &
+          LOGS=$!
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force out/raw.mov &
+          REC=$!
+          sleep 2
+          set +e
+          maestro --device "$UDID" test -e APP_ID="$BUNDLE_ID" --test-output-dir out/maestro .ios-rec/flow.yaml
+          STATUS=$?
+          set -e
+          sleep 1
+          kill -INT $REC; wait $REC || true
+          kill $LOGS || true
+          grep -h 'PROBE' out/app-stream.log metro.log > out/probe.log 2>/dev/null || true
+          echo "maestro exit $STATUS"
+          exit $STATUS
+
+      - name: Logs
+        if: always()
+        run: |
+          mkdir -p out
+          cp metro.log out/ 2>/dev/null || true
+          xcrun simctl io "$UDID" screenshot out/final.png || true
+          xcrun simctl spawn "$UDID" log show --last 10m --predicate "process == \"$(basename "$APP" .app)\"" > out/device.log 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-rec-${{ matrix.runner }}
+          path: out
+
+      - name: Cancel the slower runner
+        if: success()
+        run: gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" || true
