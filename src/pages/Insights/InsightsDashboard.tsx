@@ -404,6 +404,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const wasFocusedRef = useRef(isFocused);
     const {login} = useCurrentUserPersonalDetails();
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [spendDataSignature] = useOnyx(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
     const arePoliciesLoaded = policies !== undefined;
     // Checked against the next filters, because a workspace change can turn the upsell on or off
     const {filters, defaultFilters, setFilters} = useInsightsFilters(
@@ -455,13 +456,14 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     useEffect(() => {
         const wasFocused = wasFocusedRef.current;
         wasFocusedRef.current = isFocused;
-        // An RHP opened beside a wide dashboard leaves it visible, so only closing the RHP fetches again, because the RHP may have changed the expenses behind the charts.
+        // An RHP opened beside a wide dashboard leaves it visible, so closing the RHP fetches again, because the RHP may have changed the expenses behind the charts.
+        // An expense change fetches again too, since deleting an expense waits until its RHP has closed, after the fetch on closing was sent.
         if (!isDashboardVisible || (wasFocused && !isFocused)) {
             return;
         }
         onRequestConditionsChanged();
         // Leaves out jsonQuery so toggling Compare mode doesn't refetch, since every response covers it. The chart snapshots are listed because the hash leaves out the effective bucket and the eligible charts, so changing them triggers a refetch while a pure Running total toggle does not.
-    }, [dashboardID, hash, queryGroupBy, snapshotHashes, isDashboardVisible, isFocused, isOffline]);
+    }, [dashboardID, hash, queryGroupBy, snapshotHashes, isDashboardVisible, isFocused, isOffline, spendDataSignature?.expenses]);
 
     const [dashboard] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS}${dashboardID}_${hash}`);
     const [responseTagLevels] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS}${dashboardID}_${hash}`);
