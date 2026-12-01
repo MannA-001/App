@@ -311,6 +311,9 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
 
         // Records the first screen, for the same reason.
         setNewDotScreenContext();
+
+        // Saves the first screen as the last visited path too, so a forced SAML re-auth right after a reload returns to it.
+        parseAndLogRoute(navigationRef.getRootState(), authenticated);
     };
 
     // Re-establish on (re)mount — StrictMode's cleanup-then-remount otherwise leaves us listener-less; setup is idempotent.

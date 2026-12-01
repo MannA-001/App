@@ -2,6 +2,7 @@ import {render} from '@testing-library/react-native';
 
 import getAdaptedStateFromPath from '@libs/Navigation/helpers/getAdaptedStateFromPath';
 import getPathFromState from '@libs/Navigation/helpers/getPathFromState';
+import {navigationRef} from '@libs/Navigation/Navigation';
 import NavigationRoot from '@libs/Navigation/NavigationRoot';
 import type {State} from '@libs/Navigation/types';
 
@@ -15,17 +16,20 @@ import type * as ReactNavigation from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 // The `mock` prefix lets the hoisted jest.mock factory capture the initial state NavigationRoot computes.
 let mockCapturedInitialState: State | undefined;
+let mockCapturedOnReady: (() => void) | undefined;
 
 jest.mock('@react-navigation/native', () => {
     const actualNav = jest.requireActual<typeof ReactNavigation>('@react-navigation/native');
     return {
         ...actualNav,
-        NavigationContainer: ({initialState}: {initialState?: State}) => {
+        NavigationContainer: ({initialState, onReady}: {initialState?: State; onReady?: () => void}) => {
             mockCapturedInitialState = initialState;
+            mockCapturedOnReady = onReady;
             return null;
         },
     };
@@ -45,6 +49,8 @@ describe('NavigationRoot initial state', () => {
 
     beforeEach(async () => {
         mockCapturedInitialState = undefined;
+        mockCapturedOnReady = undefined;
+        jest.restoreAllMocks();
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -111,5 +117,30 @@ describe('NavigationRoot initial state', () => {
             throw new Error('NavigationRoot did not set an initial state');
         }
         expect(getPathFromState(mockCapturedInitialState)).toBe(getPathFromState(getAdaptedStateFromPath(ROUTES.HOME)));
+    });
+
+    it('saves the first screen as the last visited path, so a forced SAML re-auth right after a reload returns to it', async () => {
+        // Given a signed-in user who opened a filtered Reports URL directly (a reload or a pasted link), while an older page is saved
+        const filteredReportsPath = ROUTES.SEARCH_ROOT.getRoute({query: 'type:expense-report status:outstanding'});
+        await Onyx.set(ONYXKEYS.LAST_VISITED_PATH, ROUTES.HOME);
+        await waitForBatchedUpdates();
+        // The navigator only ever reads routes and names, so a partial state stands in for a rehydrated one.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        jest.spyOn(navigationRef, 'getRootState').mockReturnValue(getAdaptedStateFromPath(filteredReportsPath) as unknown as ReactNavigation.NavigationState);
+        render(
+            <NavigationRoot
+                authenticated
+                lastVisitedPath={ROUTES.HOME}
+                initialUrl={`${CONST.NEW_EXPENSIFY_URL}${filteredReportsPath}`}
+                onReady={() => {}}
+            />,
+        );
+
+        // When navigation becomes ready, which fires no onStateChange for the initial state
+        mockCapturedOnReady?.();
+        await waitForBatchedUpdates();
+
+        // Then the opened page is saved, because the SAML sign-in returns to the last visited path and would otherwise go to Home
+        expect(await getOnyxValue(ONYXKEYS.LAST_VISITED_PATH)).toBe(getPathFromState(getAdaptedStateFromPath(filteredReportsPath)));
     });
 });
