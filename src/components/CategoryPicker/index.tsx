@@ -243,6 +243,9 @@ type CategoryPickerListProps = Pick<
     searchValue: string;
     debouncedSearchValue: string;
     setSearchValue: (value: string) => void;
+
+    /** Whether the opted-in auto-focus also applies on touch surfaces, where it opens the keyboard */
+    shouldAutoFocusSearchInputOnTouch?: boolean;
 };
 
 function useCategoryPickerListProps({
@@ -252,6 +255,7 @@ function useCategoryPickerListProps({
     onCreateCategory,
     addBottomSafeAreaPadding = false,
     shouldAutoFocusSearchInput = false,
+    shouldAutoFocusSearchInputOnTouch = false,
     ownerAccountID,
     options,
     sections,
@@ -352,8 +356,8 @@ function useCategoryPickerListProps({
         headerMessage: getHeaderMessageForNonUserList(translate, categoryData.length > 0, debouncedSearchValue),
         hint: offlineMessage,
         style: {headerMessageStyle: shouldShowCreateCategoryRow ? styles.pb2 : undefined},
-        // Auto-focus is opt-in (inline-edit popover only) and skipped on touch surfaces to avoid popping the keyboard.
-        disableAutoFocus: !(shouldAutoFocusSearchInput && canFocusInputOnScreenFocus()),
+        // Auto-focus is opt-in and skipped on touch surfaces to avoid popping the keyboard, unless the caller asks for the keyboard too.
+        disableAutoFocus: !(shouldAutoFocusSearchInput && (shouldAutoFocusSearchInputOnTouch || canFocusInputOnScreenFocus())),
         ref: inputCallbackRef as (ref: BaseTextInputRef | null) => void,
     };
 

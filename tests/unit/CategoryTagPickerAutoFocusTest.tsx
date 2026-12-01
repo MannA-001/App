@@ -2,6 +2,7 @@ import {render} from '@testing-library/react-native';
 
 import CategoryPicker from '@components/CategoryPicker';
 import type {CategoryPickerProps} from '@components/CategoryPicker';
+import CategoryPickerModal from '@components/CategoryPicker/CategoryPickerModal';
 import type {SelectionListWithSectionsProps} from '@components/SelectionList/SelectionListWithSections/types';
 import type {ListItem} from '@components/SelectionList/types';
 import TagPicker from '@components/TagPicker';
@@ -99,5 +100,45 @@ describe.each(pickers)('$name shouldAutoFocusSearchInput threading', ({renderPic
         await waitForBatchedUpdatesWithAct();
 
         expect(getLastDisableAutoFocus()).toBe(expectedDisableAutoFocus);
+    });
+});
+
+describe('CategoryPickerModal shouldAutoFocusSearchInputOnTouch', () => {
+    beforeEach(() => {
+        mockSelectionList.mockClear();
+        mockedCanFocusInputOnScreenFocus.mockReset();
+        // A phone or tablet, where the native helper always says no.
+        mockedCanFocusInputOnScreenFocus.mockReturnValue(false);
+    });
+
+    const renderModal = (shouldAutoFocusSearchInputOnTouch?: boolean) =>
+        render(
+            <CategoryPickerModal
+                isVisible
+                onClose={jest.fn()}
+                policyID={POLICY_ID}
+                anchorPosition={{horizontal: 0, vertical: 0}}
+                shouldAutoFocusSearchInputOnTouch={shouldAutoFocusSearchInputOnTouch}
+            />,
+        );
+
+    it('keeps the search input unfocused on touch surfaces by default, like the inline-edit cells expect', async () => {
+        // Given a touch device and a caller that does not ask for the keyboard (the inline-edit and bulk-edit cells)
+        // When the category list opens
+        renderModal();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the search input does not auto-focus, so the keyboard stays closed there as before
+        expect(getLastDisableAutoFocus()).toBe(true);
+    });
+
+    it('focuses the search input on touch surfaces when the caller asks for the keyboard', async () => {
+        // Given a touch device and the create-expense category row, which replaced a full page that opened the keyboard
+        // When the category list opens
+        renderModal(true);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the search input auto-focuses, so the keyboard opens and the user can type to search right away
+        expect(getLastDisableAutoFocus()).toBe(false);
     });
 });

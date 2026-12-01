@@ -48,31 +48,45 @@ jest.mock('@hooks/usePolicyData', () => {
 
 const mockSentryLabel = CONST.SENTRY_LABEL.TEST.LABEL;
 
+// What the form asked the list for, so a test can check the keyboard opens on touch devices.
+let mockShouldAutoFocusSearchInputOnTouch: boolean | undefined;
+
 jest.mock('@components/CategoryPicker/CategoryPickerModal', () => {
     const {default: Pressable} = jest.requireActual<{default: typeof PressableWithoutFeedback}>('@components/Pressable/PressableWithoutFeedback');
     const {default: Text} = jest.requireActual<{default: typeof TextComponent}>('@components/Text');
-    return ({onAddCategory, onCreateCategory}: {onAddCategory?: () => void; onCreateCategory?: (categoryName: string) => void}) => (
-        <>
-            {!!onAddCategory && (
-                <Pressable
-                    accessibilityLabel="addCategory"
-                    onPress={onAddCategory}
-                    sentryLabel={mockSentryLabel}
-                >
-                    <Text>addCategory</Text>
-                </Pressable>
-            )}
-            {!!onCreateCategory && (
-                <Pressable
-                    accessibilityLabel="createCategory"
-                    onPress={() => onCreateCategory('Training')}
-                    sentryLabel={mockSentryLabel}
-                >
-                    <Text>createCategory</Text>
-                </Pressable>
-            )}
-        </>
-    );
+    return ({
+        onAddCategory,
+        onCreateCategory,
+        shouldAutoFocusSearchInputOnTouch,
+    }: {
+        onAddCategory?: () => void;
+        onCreateCategory?: (categoryName: string) => void;
+        shouldAutoFocusSearchInputOnTouch?: boolean;
+    }) => {
+        mockShouldAutoFocusSearchInputOnTouch = shouldAutoFocusSearchInputOnTouch;
+        return (
+            <>
+                {!!onAddCategory && (
+                    <Pressable
+                        accessibilityLabel="addCategory"
+                        onPress={onAddCategory}
+                        sentryLabel={mockSentryLabel}
+                    >
+                        <Text>addCategory</Text>
+                    </Pressable>
+                )}
+                {!!onCreateCategory && (
+                    <Pressable
+                        accessibilityLabel="createCategory"
+                        onPress={() => onCreateCategory('Training')}
+                        sentryLabel={mockSentryLabel}
+                    >
+                        <Text>createCategory</Text>
+                    </Pressable>
+                )}
+            </>
+        );
+    };
 });
 
 const TRANSACTION_ID = '1';
@@ -112,6 +126,7 @@ describe('CategoryFieldDropdown', () => {
     beforeEach(async () => {
         mockCallOrder.length = 0;
         mockRunPendingTransition = undefined;
+        mockShouldAutoFocusSearchInputOnTouch = undefined;
         jest.clearAllMocks();
         await Onyx.clear();
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY.id}`, POLICY);
@@ -205,5 +220,15 @@ describe('CategoryFieldDropdown', () => {
         // Then pending workspace creation does not block inline category creation
         expect(mockCreateAndApplyCategory).toHaveBeenCalledWith('Training');
         expect(screen.getByLabelText('addCategory')).toBeTruthy();
+    });
+
+    it('asks the list to open the keyboard on touch devices', async () => {
+        // Given the expense form's category row, which replaced a full-page selector that focused its search on phones
+        // When the user opens the category list
+        renderDropdown(jest.fn());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the list is told to focus its search input on touch surfaces too, so the keyboard opens like it used to
+        expect(mockShouldAutoFocusSearchInputOnTouch).toBe(true);
     });
 });

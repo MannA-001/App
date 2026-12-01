@@ -93,6 +93,8 @@ function CategoryFieldDropdown({transactionID, policy, selectedCategory, canAddC
             addCategorySentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.ADD_CATEGORY_BUTTON}
             onCreateCategory={canCreateSearchedCategory ? createAndApplyCategory : undefined}
             ownerAccountID={currentUserAccountID}
+            // The full-page selector this list replaces opened the keyboard on mobile, so search stays one tap away.
+            shouldAutoFocusSearchInputOnTouch
         />
     );
 }

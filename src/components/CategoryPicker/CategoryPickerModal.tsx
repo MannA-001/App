@@ -48,6 +48,9 @@ type CategoryPickerModalProps = WithSentryLabelWhenPressable<'onAddCategory', 'a
 
     /** The account the expense belongs to, passed when someone else owns it, so the picker splits the categories by what that member can use */
     submitterAccountID?: number;
+
+    /** Whether the search input also auto-focuses on touch surfaces, opening the keyboard. Set where the full-page selector it replaces did. */
+    shouldAutoFocusSearchInputOnTouch?: boolean;
 } & Omit<AnchoredSelectionListPopoverProps, 'optionCount' | 'isSearchable' | 'title' | 'backButtonSentryLabel' | 'headerActions' | 'children'>;
 
 function CategoryPickerModal({
@@ -61,6 +64,7 @@ function CategoryPickerModal({
     onCreateCategory,
     ownerAccountID,
     submitterAccountID,
+    shouldAutoFocusSearchInputOnTouch,
     isVisible,
     onClose,
     onModalHide,
@@ -155,6 +159,7 @@ function CategoryPickerModal({
                     onSubmit={handleCategorySelect}
                     onCreateCategory={onCreateCategory ? createCategory : undefined}
                     shouldAutoFocusSearchInput
+                    shouldAutoFocusSearchInputOnTouch={shouldAutoFocusSearchInputOnTouch}
                     ownerAccountID={ownerAccountID}
                 />
             )}
