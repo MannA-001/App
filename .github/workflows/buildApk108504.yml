@@ -40,7 +40,7 @@ jobs:
         run: |
           export HERMES_VERSION=$(../scripts/artifacts-utils/get-hermes-version.sh)
           echo "Hermes $HERMES_VERSION"
-          ./gradlew app:assembleDevelopmentDebug \
+          ./gradlew app:packageDevelopmentDebug \
             -PpatchedArtifacts.forceBuildFromSource=true \
             -PreactNativeArchitectures=x86_64 \
             --init-script "$GITHUB_WORKSPACE/scripts/artifacts-utils/android/useStableHermes.init.gradle" \
