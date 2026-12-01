@@ -350,7 +350,7 @@ describe('TransactionUtils', () => {
 
     describe('getCategoryTaxCode', () => {
         const POLICY_ID = '0';
-        const policyWithTaxTracking: Policy = {...createRandomPolicy(0), id: POLICY_ID, taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}};
+        const policyWithTaxTracking: Policy = {...createRandomPolicy(0), id: POLICY_ID, taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}, areRulesEnabled: true};
 
         it('should return the associated tax when the category matches a category rule', () => {
             // Given a policy with an expense default that sets a tax for a category
@@ -640,7 +640,7 @@ describe('TransactionUtils', () => {
 
         describe('getCategoryTaxDetails for a distance split', () => {
             // A rate carrying its own tax rate outranks a category rule, so the rate is left without one.
-            const buildRuledPolicy = () => buildDistancePolicy({rateTaxCode: ''});
+            const buildRuledPolicy = (): Policy => ({...buildDistancePolicy({rateTaxCode: ''}), areRulesEnabled: true});
 
             it("applies the category rule's rate", () => {
                 // Given a workspace whose Car category carries a tax rule
@@ -1744,7 +1744,7 @@ describe('TransactionUtils', () => {
         it("resolves the category rule's tax when an existing expense's category changes", () => {
             // Given an expense on a policy whose expense default sets a tax for the category being picked
             const transaction = generateTransaction({category: 'Meals', taxCode: 'id_TAX_EXEMPT', taxValue: '0%', taxAmount: 0});
-            const policy: Policy = {...createRandomPolicy(0), id: '0', taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}};
+            const policy: Policy = {...createRandomPolicy(0), id: '0', taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}, areRulesEnabled: true};
             const rules = createCategoryTaxRulesCollection('0', 'Advertising', 'id_TAX_RATE_1');
 
             // When the category is edited, which an existing expense does without passing through the confirmation page
@@ -1768,7 +1768,7 @@ describe('TransactionUtils', () => {
         it('leaves the tax alone when the category is cleared on a server backed edit', () => {
             // Given an expense carrying the tax its category rule set
             const transaction = generateTransaction({category: 'Advertising', taxCode: 'id_TAX_RATE_1', taxValue: '5%', taxAmount: 5});
-            const policy: Policy = {...createRandomPolicy(0), id: '0', taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}};
+            const policy: Policy = {...createRandomPolicy(0), id: '0', taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}, areRulesEnabled: true};
             const rules = createCategoryTaxRulesCollection('0', 'Advertising', 'id_TAX_RATE_1');
 
             // When the category is cleared
@@ -1787,6 +1787,70 @@ describe('TransactionUtils', () => {
             expect(updatedTransaction.taxCode).toBe('id_TAX_RATE_1');
             expect(updatedTransaction.taxValue).toBe('5%');
             expect(updatedTransaction.taxAmount).toBe(5);
+        });
+
+        describe('with Rules turned off', () => {
+            // Turning Rules off keeps the category rules stored, but the server stops applying them
+            const policyWithRulesOff: Policy = {...createRandomPolicy(0), id: '0', taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}, areRulesEnabled: false};
+            const rules = createCategoryTaxRulesCollection('0', 'Advertising', 'id_TAX_RATE_1');
+            const editCategory = (transaction: Transaction, category: string, policy: Policy = policyWithRulesOff) =>
+                TransactionUtils.getUpdatedTransaction({
+                    transaction,
+                    isFromExpenseReport: false,
+                    transactionChanges: {category},
+                    policy,
+                    rules,
+                    personalPolicyOutputCurrency: undefined,
+                    getCurrencySymbol: getCurrencySymbolLocal,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                });
+
+            it("does not apply the stored rule's rate when the category changes to one the rule names", () => {
+                // Given an expense on the workspace default rate, on a workspace whose Advertising rule is still stored
+                const transaction = generateTransaction({category: 'Fees', taxCode: 'id_TAX_EXEMPT', taxValue: '0%', taxAmount: 0});
+
+                // When the category is changed to Advertising
+                const updatedTransaction = editCategory(transaction, 'Advertising');
+
+                // Then the expense keeps its rate, as the server does, so the rate does not flip when the response arrives
+                expect(updatedTransaction.taxCode).toBe('id_TAX_EXEMPT');
+                expect(updatedTransaction.taxValue).toBe('0%');
+                expect(updatedTransaction.taxAmount).toBe(0);
+            });
+
+            it('does not reset a manually picked rate when the category changes to one with no rule', () => {
+                // Given an expense whose rate the user picked, on a workspace that still stores a category tax rule
+                const transaction = generateTransaction({category: 'Fees', taxCode: 'id_TAX_RATE_1', taxValue: '5%', taxAmount: 5});
+
+                // When the category is changed to one no rule names
+                const updatedTransaction = editCategory(transaction, 'Insurance');
+
+                // Then the picked rate stays, rather than being reset to the workspace default the server never applies
+                expect(updatedTransaction.taxCode).toBe('id_TAX_RATE_1');
+                expect(updatedTransaction.taxValue).toBe('5%');
+                expect(updatedTransaction.taxAmount).toBe(5);
+            });
+
+            it('treats a workspace that never set the Rules flag as having Rules off, the way the server does', () => {
+                // Given a workspace with no Rules flag at all, and an expense on the workspace default rate
+                const policyWithoutRulesFlag: Policy = {...policyWithRulesOff, areRulesEnabled: undefined};
+                const transaction = generateTransaction({category: 'Fees', taxCode: 'id_TAX_EXEMPT', taxValue: '0%', taxAmount: 0});
+
+                // When the category is changed to Advertising
+                const updatedTransaction = editCategory(transaction, 'Advertising', policyWithoutRulesFlag);
+
+                // Then no rule rate is predicted, because the server reads the missing flag as off
+                expect(updatedTransaction.taxCode).toBe('id_TAX_EXEMPT');
+            });
+
+            it('does not resolve the rule for the confirmation page either', () => {
+                // Given the same workspace with Rules off
+                // When the confirmation page resolves the tax for the category the stored rule names
+                const categoryTaxCode = TransactionUtils.getCategoryTaxCode('Advertising', generateTransaction(), policyWithRulesOff, rules);
+
+                // Then no rule rate is returned, so a new expense takes the workspace default the server will also give it
+                expect(categoryTaxCode).toBeUndefined();
+            });
         });
     });
 

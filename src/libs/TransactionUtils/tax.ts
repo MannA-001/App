@@ -60,12 +60,24 @@ function hasSelectableRateTaxCode(policy: OnyxEntry<Policy>, customUnitRateID: s
 }
 
 /**
+ * Whether the policy's category tax rules apply. Turning Rules off keeps the rules stored, but the server stops applying
+ * them and reads a missing flag as off, so only an explicit true counts. Otherwise the predicted rate flips once the
+ * response arrives.
+ */
+function areCategoryTaxRulesEnabled(policy: OnyxEntry<Policy>): boolean {
+    return policy?.areRulesEnabled === true;
+}
+
+/**
  * The tax rate a category's expense default asks for, or undefined when the category has no rule.
  *
  * Disabling a tax rate leaves the rule pointing at it, so a rule the user can no longer pick falls back to the given
  * default rather than putting a rate on the expense that it cannot carry.
  */
 function getSelectableCategoryTaxCode(policy: OnyxEntry<Policy>, rules: OnyxCollection<Rule>, category: string, defaultTaxCode: string | undefined): string | undefined {
+    if (!areCategoryTaxRulesEnabled(policy)) {
+        return undefined;
+    }
     const categoryTaxCode = getCategoryOnlyExpenseDefaultTaxID(rules, policy?.id, category);
     if (!categoryTaxCode) {
         return undefined;
@@ -308,7 +320,7 @@ function getCategoryTaxDetails(
     currency?: string,
 ) {
     const unresolvedTaxDetails = {categoryTaxCode: undefined, categoryTaxAmount: undefined, categoryTaxValue: undefined};
-    if (!isPolicyFeatureEnabled(policy, CONST.POLICY.MORE_FEATURES.ARE_TAXES_ENABLED)) {
+    if (!isPolicyFeatureEnabled(policy, CONST.POLICY.MORE_FEATURES.ARE_TAXES_ENABLED) || !areCategoryTaxRulesEnabled(policy)) {
         return unresolvedTaxDetails;
     }
 
