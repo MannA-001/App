@@ -15,10 +15,9 @@ import Navigation from '@libs/Navigation/Navigation';
 import variables from '@styles/variables';
 
 import {setShouldFailAllRequests, setShouldForceOffline, setShouldSimulatePoorConnection} from '@userActions/Network';
-import {reconnect} from '@userActions/Reconnect';
 import {expireSessionWithDelay, invalidateAuthToken, invalidateCredentials} from '@userActions/Session';
 import {getBackToParam} from '@userActions/TestTool';
-import {setIsDebugModeEnabled, setShouldHideEnvironmentBadge, setShouldShowBranchNameInTitle} from '@userActions/User';
+import {openTroubleshootSettingsPage, setIsDebugModeEnabled, setShouldHideEnvironmentBadge, setShouldShowBranchNameInTitle} from '@userActions/User';
 
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
@@ -138,8 +137,9 @@ function TestToolMenu({serverPageRoute}: TestToolMenuProps) {
                             size={CONST.BUTTON_SIZE.SMALL}
                             onPress={() => {
                                 invalidateAuthToken();
-                                // Reauthentication only starts when a request comes back 407, so send one now instead of waiting for the next one.
-                                reconnect();
+                                // Reauthentication only starts when a request comes back 407, so send one now. It is a read, so it is never
+                                // queued, set aside on a SAML sign-out and sent again after sign-in.
+                                openTroubleshootSettingsPage();
                             }}
                         >
                             <Button.Text>{translate('initialSettingsPage.troubleshoot.invalidate')}</Button.Text>

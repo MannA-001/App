@@ -32,6 +32,17 @@ describe('getStateToResetAfterLogout', () => {
         expect(result).toEqual({index: 0, routes: [{name: NAVIGATORS.TAB_NAVIGATOR}]});
     });
 
+    it('resets to TAB_NAVIGATOR when Test Tools is the last route, so SignInPage mounts instead of the modal staying alone on a blank page', () => {
+        // Given the user signed out (e.g. Destroy or a forced SAML sign-out) with the Test Tools modal open, which is also a public screen
+        const rootState = buildRootState([{name: NAVIGATORS.TAB_NAVIGATOR}, {name: NAVIGATORS.TEST_TOOLS_MODAL_NAVIGATOR, params: {backTo: '/search'}}]);
+
+        // When the post-logout reset state is computed
+        const result = getStateToResetAfterLogout(rootState);
+
+        // Then only the public TAB_NAVIGATOR (SignInPage) is kept, so sign-in can start
+        expect(result).toEqual({index: 0, routes: [{name: NAVIGATORS.TAB_NAVIGATOR}]});
+    });
+
     it('resets to TAB_NAVIGATOR for a consumed security-link with a ReportsSplit host too', () => {
         const result = getStateToResetAfterLogout(buildRootState([{name: NAVIGATORS.REPORTS_SPLIT_NAVIGATOR}, {name: SCREENS.VALIDATE_LOGIN}]));
 

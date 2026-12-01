@@ -140,12 +140,9 @@ jest.mock('@userActions/Session', () => ({
     invalidateCredentials: jest.fn(),
 }));
 
-const mockReconnect = jest.fn();
-jest.mock('@userActions/Reconnect', () => ({
-    reconnect: () => mockReconnect(),
-}));
-
+const mockOpenTroubleshootSettingsPage = jest.fn();
 jest.mock('@userActions/User', () => ({
+    openTroubleshootSettingsPage: () => mockOpenTroubleshootSettingsPage(),
     setIsDebugModeEnabled: jest.fn(),
     setActiveServer: jest.fn(),
 }));
@@ -407,9 +404,9 @@ describe('TestToolMenu invalidate auth token', () => {
         // When Invalidate is pressed
         fireEvent.press(screen.getByText('initialSettingsPage.troubleshoot.invalidate'));
 
-        // Then the token is invalidated and a request goes out right away, because reauthentication only starts when a request comes back 407
+        // Then the token is invalidated and a read goes out right away, because reauthentication only starts when a request comes back 407, and a read is never set aside on SAML sign-out and sent again
         expect(mockInvalidateAuthToken).toHaveBeenCalledTimes(1);
-        expect(mockReconnect).toHaveBeenCalledTimes(1);
-        expect(mockInvalidateAuthToken.mock.invocationCallOrder.at(0)).toBeLessThan(mockReconnect.mock.invocationCallOrder.at(0) ?? 0);
+        expect(mockOpenTroubleshootSettingsPage).toHaveBeenCalledTimes(1);
+        expect(mockInvalidateAuthToken.mock.invocationCallOrder.at(0)).toBeLessThan(mockOpenTroubleshootSettingsPage.mock.invocationCallOrder.at(0) ?? 0);
     });
 });
