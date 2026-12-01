@@ -362,6 +362,59 @@ describe('DebugTabView', () => {
             );
         });
 
+        it('keeps the Inbox banner space at the end of the Inbox sidebar', async () => {
+            // Given a report with an error, so the Inbox banner is drawn over the bottom of the wide Inbox sidebar
+            setMockFocusedTab(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, {
+                reportID: '1',
+                reportName: 'My first report',
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                type: CONST.REPORT.TYPE.CHAT,
+                errorFields: {
+                    error: {
+                        message: 'Some error occurred!',
+                    },
+                },
+                lastMessageText: 'Hello world!',
+            });
+
+            // When the Inbox sidebar renders its placeholder while the navigator draws the banner
+            renderWithNavigation(
+                <NavigatorTabBarVisibleContext.Provider value>
+                    <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.INBOX} />
+                </NavigatorTabBarVisibleContext.Provider>,
+            );
+
+            // Then a hidden copy of the banner takes its space in the sidebar's layout, so the list and its scroll bar end above the banner
+            const placeholderText = await screen.findByText("There's a report with errors", {includeHiddenElements: true});
+            let node: typeof placeholderText | null = placeholderText;
+            while (node && node.props['aria-hidden'] !== true) {
+                node = node.parent;
+            }
+            const placeholderStyle: unknown = node?.props.style;
+            if (!Array.isArray(placeholderStyle)) {
+                throw new Error('Expected the placeholder style to be an array.');
+            }
+            expect(placeholderStyle).not.toContainEqual(expect.objectContaining({position: 'absolute'}));
+            expect(placeholderStyle).not.toContainEqual(expect.objectContaining({bottom: 0}));
+        });
+
+        it('keeps no space at the end of the Account sidebar, where the banner is at the top', async () => {
+            // Given a login error, so the Account banner is drawn at the top of the wide Account sidebar
+            setMockFocusedTab(NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR);
+
+            // When the Account sidebar renders its placeholder while the navigator draws the banner
+            renderWithNavigation(
+                <NavigatorTabBarVisibleContext.Provider value>
+                    <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.SETTINGS} />
+                </NavigatorTabBarVisibleContext.Provider>,
+            );
+
+            // Then nothing is reserved at the end of the list, since the banner doesn't cover it
+            await Promise.resolve();
+            expect(screen.queryByText("There's a problem with a contact method", {includeHiddenElements: true})).toBeNull();
+        });
+
         it('excludes side panel width when Concierge is open on the workspaces root', async () => {
             jest.mocked(useResponsiveLayout).mockReturnValue(
                 createMock<ReturnType<typeof useResponsiveLayout>>({
