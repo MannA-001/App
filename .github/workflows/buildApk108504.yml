@@ -44,7 +44,6 @@ jobs:
           ./gradlew app:packageDevelopmentDebug \
             -PpatchedArtifacts.forceBuildFromSource=true \
             -PreactNativeArchitectures=x86_64 \
-\
             -x fullstoryDevelopmentDebug \
             -x :react-native:packages:react-native:ReactAndroid:ktfmtCheck \
             --console=plain
