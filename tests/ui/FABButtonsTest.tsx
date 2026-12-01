@@ -36,7 +36,7 @@ describe('FABButtons', () => {
         renderButtons({windowHeight: variables.navigationTabBarReceiptButtonMinWindowHeight});
 
         // Then the quick-scan receipt button is shown next to the create button
-        expect(screen.queryByTestId('floating-receipt-button')).toBeOnTheScreen();
+        expect(screen.getByTestId('floating-receipt-button')).toBeOnTheScreen();
         expect(screen.getByTestId('floating-action-button')).toBeOnTheScreen();
     });
 
