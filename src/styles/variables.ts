@@ -216,6 +216,8 @@ export default {
     searchSidebarExpandedWidth: 260,
     searchSidebarCollapsedWidth: 76,
     navigationTabBarSize: 72,
+    // Window height the side rail needs to show its 7 items (logo, 5 tabs, Account) above both FABs; below it only the create FAB shows.
+    navigationTabBarReceiptButtonMinWindowHeight: 628,
     flatNavigationBarWidth: 232,
     // Expanded, the collapse toggle sits this far from the bar's right edge. Collapsed, the bar narrows until the toggle lands on the icon column.
     flatNavigationBarHeaderPaddingRight: 20,

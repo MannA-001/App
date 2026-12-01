@@ -3,6 +3,9 @@ import FloatingReceiptButton from '@components/FloatingReceiptButton';
 
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useWindowDimensions from '@hooks/useWindowDimensions';
+
+import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
@@ -21,11 +24,14 @@ type FABButtonsProps = {
 function FABButtons({isActive, fabRef, onPress}: FABButtonsProps) {
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {windowHeight} = useWindowDimensions();
     const {startScan, startQuickScan} = useScanActions();
+    // On short windows the receipt FAB would cover the side rail items; scanning stays available from the create menu
+    const shouldShowReceiptButton = !shouldUseNarrowLayout && windowHeight >= variables.navigationTabBarReceiptButtonMinWindowHeight;
 
     return (
         <>
-            {!shouldUseNarrowLayout && (
+            {shouldShowReceiptButton && (
                 <FloatingReceiptButton
                     accessibilityLabel={translate('sidebarScreen.fabScanReceiptExplained')}
                     role={CONST.ROLE.BUTTON}

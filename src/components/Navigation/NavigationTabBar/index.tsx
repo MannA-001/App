@@ -4,6 +4,7 @@ import Hoverable from '@components/Hoverable';
 import ImageSVG from '@components/ImageSVG';
 import DebugTabView from '@components/Navigation/DebugTabView';
 import {PressableWithFeedback} from '@components/Pressable';
+import ScrollView from '@components/ScrollView';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -60,7 +61,10 @@ function NavigationTabBar({selectedTab, shouldShowFloatingButtons = true}: Navig
     if (!shouldUseNarrowLayout) {
         // Built outside the Hoverable callback so hovering the sidebar doesn't re-render every tab
         const sidebarTabs = (
-            <View style={styles.flex1}>
+            <ScrollView
+                style={styles.flex1}
+                showsVerticalScrollIndicator={false}
+            >
                 <PressableWithFeedback
                     role={CONST.ROLE.LINK}
                     accessibilityLabel={translate('common.home')}
@@ -115,7 +119,7 @@ function NavigationTabBar({selectedTab, shouldShowFloatingButtons = true}: Navig
                     isSelected={selectedTab === NAVIGATION_TABS.SETTINGS}
                     onPress={navigateToSettings}
                 />
-            </View>
+            </ScrollView>
         );
         const floatingActionButton = <NavigationTabBarFloatingActionButton />;
 
