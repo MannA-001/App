@@ -172,6 +172,15 @@ function isHRAdvancedMode(policy?: OnyxEntry<Policy>): boolean {
     );
 }
 
+/** Returns true if any connected HR integration (Gusto, Zenefits, or Merge HR) is configured in basic approval mode, where everyone submits to its final approver. */
+function isHRBasicMode(policy?: OnyxEntry<Policy>): boolean {
+    return (
+        policy?.connections?.gusto?.config?.approvalMode === CONST.GUSTO.APPROVAL_MODE.BASIC ||
+        policy?.connections?.zenefits?.config?.approvalMode === CONST.ZENEFITS.APPROVAL_MODE.BASIC ||
+        policy?.connections?.merge_hris?.config?.approvalMode === CONST.MERGE.APPROVAL_MODE.BASIC
+    );
+}
+
 /** Returns the finalApprover from whichever HR provider (Gusto, Zenefits, or Merge HR) is currently in advanced (manager) approval mode, or null if none are. */
 function getHRAdvancedModeFinalApprover(policy?: OnyxEntry<Policy>): string | null {
     if (policy?.connections?.gusto?.config?.approvalMode === CONST.GUSTO.APPROVAL_MODE.MANAGER) {
@@ -230,6 +239,7 @@ export {
     isAnyHRReadOnlyWorkflowMode,
     isGustoConnected,
     isHRAdvancedMode,
+    isHRBasicMode,
     isMergeHRCompleteSetupNeeded,
     isZenefitsConnected,
     shouldShowHRConnectionError,
