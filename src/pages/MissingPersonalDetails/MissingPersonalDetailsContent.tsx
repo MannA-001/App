@@ -10,7 +10,6 @@ import useOnyx from '@hooks/useOnyx';
 import useSubPage from '@hooks/useSubPage';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {clearDraftValues} from '@libs/actions/FormActions';
 import {buildSetPersonalDetailsAndShipExpensifyCardsParams} from '@libs/actions/PersonalDetails';
 import {isUkEuExpensifyCard} from '@libs/CardUtils';
 import {normalizeCountryCode} from '@libs/CountryUtils';
@@ -148,9 +147,9 @@ function MissingPersonalDetailsContent({privatePersonalDetails, draftValues, hea
             return;
         }
 
-        // Clicking back on the first screen should dismiss the modal
+        // Clicking back on the first screen should dismiss the modal. Keep the draft so reopening the flow resumes with the entered values,
+        // the same as closing the RHP any other way; the draft is cleared once the details are submitted.
         if (currentPageName === CONST.MISSING_PERSONAL_DETAILS.PAGE_NAME.LEGAL_NAME) {
-            clearDraftValues(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM);
             Navigation.closeRHPFlow();
             return;
         }
