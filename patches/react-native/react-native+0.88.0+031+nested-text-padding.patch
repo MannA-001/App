@@ -787,3 +787,51 @@ index c2320fe..4faca47 100644
        CGFloat x = CGRectGetMinX(spanRect);
        CGFloat y = CGRectGetMinY(spanRect);
        CGFloat w = CGRectGetWidth(spanRect);
+diff --git a/node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/TextMeasureCache.h b/node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/TextMeasureCache.h
+index 12469ed..7d0d828 100644
+--- a/node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/TextMeasureCache.h
++++ b/node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/TextMeasureCache.h
+@@ -128,7 +128,14 @@ inline bool areTextAttributesEquivalentLayoutWise(const TextAttributes &lhs, con
+              lhs.fontVariationSettings,
+              lhs.allowFontScaling,
+              lhs.dynamicTypeRamp,
+-             lhs.alignment) ==
++             lhs.alignment,
++             // Padding and border widths reserve horizontal advance around nested text with a
++             // background or border (nested-text-padding patch), so they change the measured size.
++             lhs.borderWidth,
++             lhs.borderLeftWidth,
++             lhs.borderRightWidth,
++             lhs.paddingLeft,
++             lhs.paddingRight) ==
+       std::tie(
+              rhs.fontFamily,
+              rhs.fontWeight,
+@@ -137,7 +144,12 @@ inline bool areTextAttributesEquivalentLayoutWise(const TextAttributes &lhs, con
+              rhs.fontVariationSettings,
+              rhs.allowFontScaling,
+              rhs.dynamicTypeRamp,
+-             rhs.alignment) &&
++             rhs.alignment,
++             rhs.borderWidth,
++             rhs.borderLeftWidth,
++             rhs.borderRightWidth,
++             rhs.paddingLeft,
++             rhs.paddingRight) &&
+       floatEquality(lhs.fontSize, rhs.fontSize) && floatEquality(lhs.fontSizeMultiplier, rhs.fontSizeMultiplier) &&
+       floatEquality(lhs.letterSpacing, rhs.letterSpacing) && floatEquality(lhs.lineHeight, rhs.lineHeight) &&
+       floatEquality(lhs.maxFontSizeMultiplier, rhs.maxFontSizeMultiplier);
+@@ -167,7 +179,12 @@ inline size_t textAttributesHashLayoutWise(const TextAttributes &textAttributes)
+       textAttributes.fontVariationSettings,
+       textAttributes.allowFontScaling,
+       textAttributes.dynamicTypeRamp,
+-      textAttributes.alignment);
++      textAttributes.alignment,
++      textAttributes.borderWidth,
++      textAttributes.borderLeftWidth,
++      textAttributes.borderRightWidth,
++      textAttributes.paddingLeft,
++      textAttributes.paddingRight);
+   return seed;
+ }
+ 

@@ -1,0 +1,55 @@
+name: Build standalone APK from source (108504)
+
+on:
+  push:
+    branches: [test/108504-apk]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/node_modules /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: npm ci
+        run: npm ci
+        env:
+          STANDALONE_NEW_DOT: 'true'
+
+      - name: Build APK (React Native from source against prebuilt Hermes)
+        working-directory: android
+        env:
+          STANDALONE_NEW_DOT: 'true'
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+          CMAKE_VERSION: 3.31.6
+        run: |
+          export HERMES_VERSION=$(../scripts/artifacts-utils/get-hermes-version.sh)
+          echo "Hermes $HERMES_VERSION"
+          ./gradlew app:assembleDevelopmentDebug \
+            -PpatchedArtifacts.forceBuildFromSource=true \
+            -PreactNativeArchitectures=x86_64 \
+            --init-script "$GITHUB_WORKSPACE/scripts/artifacts-utils/android/useStableHermes.init.gradle" \
+            -x fullstoryDevelopmentDebug \
+            -x :react-native:packages:react-native:ReactAndroid:ktfmtCheck \
+            --console=plain
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-108504
+          path: android/app/build/**/*.apk
+          retention-days: 3

@@ -266,12 +266,16 @@
     advance, and ReactBackgroundDrawSpan extends its fill/border box by the padding amount. On
     iOS, NSKern attributes and firstLineHeadIndent reserve advance around bordered spans, an
     NSLayoutManager delegate indents soft-wrapped lines that begin with a bordered span, and
-    RCTTextLayoutManager inflates the measured size to account for the reserved space.
+    RCTTextLayoutManager inflates the measured size to account for the reserved space. Because
+    padding and border widths now change the measured size, they are part of the layout-wise
+    TextMeasureCache key; otherwise a string first measured unstyled (e.g. a room mention before
+    the room exists) is reused once it gains a padded background and the span wraps.
     ```
 
 - Upstream PR/issue: 🛑
 - E/App issue: https://github.com/Expensify/App/issues/57556
 - PR introducing patch: https://github.com/Expensify/App/pull/94332
+- Measure cache key fix: https://github.com/Expensify/App/issues/108504
 
 ### [react-native+0.88.0+032+fix-android15-text-clipping.patch](react-native+0.88.0+032+fix-android15-text-clipping.patch)
 
