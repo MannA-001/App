@@ -3475,6 +3475,21 @@ describe('WorkflowUtils', () => {
             expect(getEnforcedApprovalWorkflows(workflows, policy, false)).toEqual([defaultWorkflow]);
         });
 
+        it.each([
+            ['TriNet', CONST.POLICY.CONNECTIONS.NAME.ZENEFITS, {approvalMode: CONST.ZENEFITS.APPROVAL_MODE.BASIC, finalApprover: 'final@test.com'}],
+            ['Gusto', CONST.POLICY.CONNECTIONS.NAME.GUSTO, {approvalMode: CONST.GUSTO.APPROVAL_MODE.BASIC, finalApprover: 'final@test.com'}],
+            ['Merge HR', CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, {integration: 'workday', approvalMode: CONST.MERGE.APPROVAL_MODE.BASIC, groups: []}],
+        ])('enforces only the default workflow when %s is in basic mode, even with a stale advanced mode or the rules builder', (_, connectionName, config) => {
+            // Given a workspace whose HR provider is in basic mode, so it sends everyone to its final approver, while
+            // the workspace still says advanced (e.g. from an earlier custom setup) and a member keeps an old approver
+            const policy = createMock<Policy>({approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED, connections: {[connectionName]: {config}}});
+
+            // When the workflows are narrowed to the enforced ones, with and without the rules builder
+            // Then only the default workflow ending with the final approver is shown, as basic approval promises
+            expect(getEnforcedApprovalWorkflows(workflows, policy, false)).toEqual([defaultWorkflow]);
+            expect(getEnforcedApprovalWorkflows(workflows, policy, true)).toEqual([defaultWorkflow]);
+        });
+
         it('enforces only the default workflow when the policy has not loaded', () => {
             // Given no policy at all, so there is no approval mode to read
             // When the workflows are narrowed to the enforced ones
