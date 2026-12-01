@@ -5,7 +5,7 @@ import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import {clearMoneyRequestAmount, setMoneyRequestAmount} from '@libs/actions/IOU/MoneyRequest';
+import {clearMoneyRequestAmount, setMoneyRequestAmount, setMoneyRequestCurrency} from '@libs/actions/IOU/MoneyRequest';
 
 import SubmitDetailsPage from '@pages/Share/SubmitDetailsPage';
 
@@ -238,6 +238,40 @@ describe('SubmitDetailsPage — manually entered Scan fields', () => {
         const clearedDraft = await getDraft();
         expect(clearedDraft?.isAmountSet).toBe(false);
         expect(clearedDraft?.currency).toBe('EUR');
+
+        // And a later Onyx update re-running the seeding effect still can't take it back
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {name: 'Workspace renamed'});
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect((await getDraft())?.currency).toBe('EUR');
+    });
+
+    it('keeps a currency the user picked before entering any amount', async () => {
+        // Given a user on the shared receipt of a workspace that uses USD, who has not typed an amount
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                id: POLICY_ID,
+                name: 'Workspace',
+                type: CONST.POLICY.TYPE.TEAM,
+                outputCurrency: 'USD',
+                role: CONST.POLICY.ROLE.ADMIN,
+            });
+        });
+        await renderShareConfirmationAndShowMore();
+
+        // When they pick EUR in the Amount row, which with an empty amount only writes the currency and marks it as picked
+        await act(async () => {
+            setMoneyRequestCurrency(CONST.IOU.OPTIMISTIC_TRANSACTION_ID, 'EUR', false, true);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the draft keeps EUR instead of the seeding effect putting the workspace's USD back, and the amount stays
+        // empty for SmartScan to fill in
+        const draft = await getDraft();
+        expect(draft?.currency).toBe('EUR');
+        expect(draft?.isAmountSet).toBeFalsy();
+        expect(screen.getByLabelText(translateLocal('iou.amount'))).toHaveDisplayValue('');
 
         // And a later Onyx update re-running the seeding effect still can't take it back
         await act(async () => {

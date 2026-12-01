@@ -194,10 +194,11 @@ function SubmitDetailsPage({
     const enteredDate = transaction?.isCreatedSet ? transaction.created : undefined;
     // Latch the currency rather than reading it live: clearing the amount resets `isAmountSet` while the picked
     // currency stays on the draft, so a live read would let the next re-seed swap it for the policy's currency.
+    // Picking a currency with no amount only sets `isCurrencySet`, which the re-seed then clears, so it is latched too.
     const enteredCurrencyRef = useRef<string | undefined>(undefined);
 
     useEffect(() => {
-        if (transaction?.isAmountSet && transaction.currency) {
+        if ((transaction?.isAmountSet || transaction?.isCurrencySet) && transaction.currency) {
             enteredCurrencyRef.current = transaction.currency;
         }
 
