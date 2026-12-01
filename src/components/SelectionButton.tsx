@@ -199,6 +199,8 @@ function SelectionButton({
             wrapperStyle={wrapperStyle}
             sentryLabel={sentryLabel}
             shouldUseAutoHitSlop
+            // The opaque indicator covers the pressable's inset focus ring when its margin is removed (e.g. Search's Select all), so paint the ring above it
+            dataSet={children ? undefined : {[CONST.INNER_BOX_SHADOW_ELEMENT]: true}}
         >
             {children ?? (
                 <View
