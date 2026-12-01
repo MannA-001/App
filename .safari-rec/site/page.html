@@ -1,0 +1,25 @@
+<!doctype html><meta charset=utf-8><title>autofill-repro</title>
+<!-- Same autofill CSS the App injects: ThemeProvider (global, light theme text) + SignInPageLayout (scoped, dark theme text). -->
+<style id=base>
+ body{margin:0;background:#061B09;font:16px -apple-system,Helvetica,sans-serif;color:#E7ECE9}
+ .box{position:fixed;left:40px;top:40px;width:420px;border:1px solid #1A3D32;border-radius:8px;padding:8px 12px}
+ label{display:block;font-size:13px;color:#AFBBB0}
+ input{display:block;width:100%;border:0;outline:0;background:transparent;color:#E7ECE9;font-size:18px;padding:4px 0}
+ #v{position:fixed;left:40px;top:120px;font-size:24px}
+</style>
+<style id=autofill-input></style><style id=sign-in-autofill-input></style>
+<body class=sign-in-page-layout>
+<div class=box><label>Phone or email</label><input id=login autocomplete=username autofocus></div>
+<div id=v></div>
+<script>
+const sel = (s) => `${s} input:-webkit-autofill, ${s} input:-webkit-autofill:hover, ${s} input:-webkit-autofill:focus`;
+const v = new URLSearchParams(location.search).get('v') || 'main';
+const rule = (s, c) => ({
+  main: `${sel(s)}{-webkit-background-clip:text;-webkit-text-fill-color:${c};caret-color:${c}}`,
+  noclip: `${sel(s)}{-webkit-text-fill-color:${c};caret-color:${c}}`,
+  fix: `${sel(s)}{-webkit-text-fill-color:${c};caret-color:${c};transition:background-color 600000s 0s,color 600000s 0s}`,
+}[v]);
+document.getElementById('autofill-input').textContent = rule('', '#002E22');
+document.getElementById('sign-in-autofill-input').textContent = rule('.sign-in-page-layout', '#E7ECE9');
+document.getElementById('v').textContent = 'CSS: ' + v;
+</script>
