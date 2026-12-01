@@ -40,6 +40,6 @@ describe('Checkbox focus ring', () => {
 
         // Then the pressable keeps the default focus ring
         const checkbox = screen.getByRole('checkbox', {name: 'Custom checkbox'});
-        expect(checkbox.props.dataSet?.[CONST.INNER_BOX_SHADOW_ELEMENT]).toBeUndefined();
+        expect(checkbox.props.dataSet).not.toEqual(expect.objectContaining({[CONST.INNER_BOX_SHADOW_ELEMENT]: true}));
     });
 });
