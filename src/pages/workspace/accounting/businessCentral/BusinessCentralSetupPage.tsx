@@ -17,6 +17,7 @@ import {addErrorMessage} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import StringUtils from '@libs/StringUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -28,6 +29,23 @@ import {View} from 'react-native';
 
 type BusinessCentralSetupPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_SETUP>;
 
+type BusinessCentralCredentials = FormOnyxValues<typeof ONYXKEYS.FORMS.BUSINESS_CENTRAL_CREDENTIALS_FORM>;
+
+const GUID_INPUTS = [
+    {inputID: INPUT_IDS.TENANT_ID, errorKey: 'workspace.businessCentral.invalidTenantID'},
+    {inputID: INPUT_IDS.CLIENT_ID, errorKey: 'workspace.businessCentral.invalidClientID'},
+] as const;
+
+/** Trims the pasted IDs and environment name, but keeps the client secret exactly as typed */
+function getCredentials(values: BusinessCentralCredentials): BusinessCentralCredentials {
+    return {
+        [INPUT_IDS.TENANT_ID]: StringUtils.removeInvisibleCharacters(values[INPUT_IDS.TENANT_ID]),
+        [INPUT_IDS.ENVIRONMENT_NAME]: StringUtils.removeInvisibleCharacters(values[INPUT_IDS.ENVIRONMENT_NAME]),
+        [INPUT_IDS.CLIENT_ID]: StringUtils.removeInvisibleCharacters(values[INPUT_IDS.CLIENT_ID]),
+        [INPUT_IDS.CLIENT_SECRET]: values[INPUT_IDS.CLIENT_SECRET],
+    };
+}
+
 function BusinessCentralSetupPage({route}: BusinessCentralSetupPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -37,20 +55,28 @@ function BusinessCentralSetupPage({route}: BusinessCentralSetupPageProps) {
     const config = policy?.connections?.businessCentral?.config;
     const shouldBeBlocked = !!config?.isConfigured && !isAuthenticationError(policy, CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL);
 
-    const confirmCredentials = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.BUSINESS_CENTRAL_CREDENTIALS_FORM>) => {
-        connectToBusinessCentral(policyID, values);
+    const confirmCredentials = (values: BusinessCentralCredentials) => {
+        connectToBusinessCentral(policyID, getCredentials(values));
         Navigation.dismissModal();
     };
 
     const formItems = Object.values(INPUT_IDS);
-    const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.BUSINESS_CENTRAL_CREDENTIALS_FORM>) => {
+    const validate = (values: BusinessCentralCredentials) => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.BUSINESS_CENTRAL_CREDENTIALS_FORM> = {};
+        const credentials = getCredentials(values);
 
         for (const formItem of formItems) {
-            if (values[formItem]) {
+            // A secret made only of spaces still counts as missing, even though the secret itself is sent untrimmed
+            if (StringUtils.removeInvisibleCharacters(credentials[formItem])) {
                 continue;
             }
             addErrorMessage(errors, formItem, translate('common.error.fieldRequired'));
+        }
+        for (const {inputID, errorKey} of GUID_INPUTS) {
+            if (!credentials[inputID] || CONST.REGEX.GUID.test(credentials[inputID])) {
+                continue;
+            }
+            addErrorMessage(errors, inputID, translate(errorKey));
         }
         return errors;
     };
@@ -78,6 +104,8 @@ function BusinessCentralSetupPage({route}: BusinessCentralSetupPageProps) {
                 shouldValidateOnBlur
                 shouldUseScrollView
                 shouldValidateOnChange
+                // The client secret must reach the connection unchanged, so the fields are trimmed one by one in getCredentials instead
+                shouldTrimValues={false}
                 addBottomSafeAreaPadding
             >
                 <Text style={[styles.textHeadlineH1, styles.pb5, styles.pt3]}>{translate('workspace.businessCentral.enterCredentials')}</Text>

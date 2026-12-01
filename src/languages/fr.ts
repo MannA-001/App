@@ -10408,6 +10408,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             followSteps: 'Suivez les étapes de notre guide « Comment faire : se connecter à Dynamics 365 Business Central »',
             enterCredentials: 'Saisissez vos informations Dynamics 365 Business Central',
             helpArticle: `<muted-text>Consultez cet <a href="${CONST.BUSINESS_CENTRAL_HELP_URL}">article d'aide</a> pour trouver ces informations.</muted-text>`,
+            invalidTenantID: 'Saisissez un ID de répertoire (locataire) valide. Vous le trouverez sur la page Vue d'ensemble de l'inscription de votre application dans Microsoft Entra.',
+            invalidClientID: 'Saisissez un ID d'application (client) valide. Vous le trouverez sur la page Vue d'ensemble de l'inscription de votre application dans Microsoft Entra.',
             subsidiary: 'Filiale',
             subsidiarySelectDescription: 'Sélectionnez la filiale Dynamics 365 Business Central à synchroniser avec cet espace de travail.',
             noCompaniesFound: 'Aucune entreprise trouvée',

@@ -10382,6 +10382,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             followSteps: 'Befolgen Sie die Schritte in unserer Anleitung „How-to: Connect to Dynamics 365 Business Central“',
             enterCredentials: 'Geben Sie Ihre Dynamics 365 Business Central-Daten ein',
             helpArticle: `<muted-text>Lesen Sie diesen <a href="${CONST.BUSINESS_CENTRAL_HELP_URL}">Hilfsartikel</a>, um diese Informationen zu finden.</muted-text>`,
+            invalidTenantID: 'Geben Sie eine gültige Verzeichnis-ID (Mandanten-ID) ein. Sie finden sie auf der Übersichtsseite Ihrer App-Registrierung in Microsoft Entra.',
+            invalidClientID: 'Geben Sie eine gültige Anwendungs-ID (Client-ID) ein. Sie finden sie auf der Übersichtsseite Ihrer App-Registrierung in Microsoft Entra.',
             subsidiary: 'Tochtergesellschaft',
             subsidiarySelectDescription: 'Wählen Sie die Dynamics 365 Business Central-Tochtergesellschaft aus, die mit diesem Workspace synchronisiert werden soll.',
             noCompaniesFound: 'Keine Unternehmen gefunden',

@@ -7655,6 +7655,8 @@ const translations = {
             followSteps: 'Follow the steps in our How-to: Connect to Dynamics 365 Business Central instructions',
             enterCredentials: 'Enter your Dynamics 365 Business Central details',
             helpArticle: `<muted-text>Refer to this <a href="${CONST.BUSINESS_CENTRAL_HELP_URL}">help article</a> to find this information.</muted-text>`,
+            invalidTenantID: 'Enter a valid Directory (tenant) ID. You can find it on the Overview page of your app registration in Microsoft Entra.',
+            invalidClientID: 'Enter a valid Application (client) ID. You can find it on the Overview page of your app registration in Microsoft Entra.',
             subsidiary: 'Subsidiary',
             subsidiarySelectDescription: 'Select the Dynamics 365 Business Central subsidiary to sync with this workspace.',
             noCompaniesFound: 'No companies found',
