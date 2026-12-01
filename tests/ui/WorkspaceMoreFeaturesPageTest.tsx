@@ -166,29 +166,35 @@ describe('WorkspaceMoreFeaturesPage', () => {
     });
 
     describe('Distance rates toggle', () => {
-        it('locks Distance rates and explains why while home and office commuter exclusions are enabled', async () => {
-            await TestHelper.signInWithTestUser();
-            await act(async () => {
-                await Onyx.merge(
-                    `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`,
-                    buildPolicy({
-                        id: POLICY_ID,
-                        areDistanceRatesEnabled: true,
-                        commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE},
-                    }),
-                );
-            });
+        it.each([CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE, CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE])(
+            'locks Distance rates and explains why while %s commuter exclusions are enabled',
+            async (method) => {
+                // Given Distance rates are on and commuter exclusions are saved with either method, which the backend keeps enforcing
+                await TestHelper.signInWithTestUser();
+                await act(async () => {
+                    await Onyx.merge(
+                        `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`,
+                        buildPolicy({
+                            id: POLICY_ID,
+                            areDistanceRatesEnabled: true,
+                            commuterExclusions: {method},
+                        }),
+                    );
+                });
 
-            renderPage({policyID: POLICY_ID});
-            await waitForBatchedUpdatesWithAct();
-            fireEvent.press(await findLockedSwitch('workspace.moreFeatures.distanceRates.subtitle'));
+                // When the admin tries to turn Distance rates off
+                renderPage({policyID: POLICY_ID});
+                await waitForBatchedUpdatesWithAct();
+                fireEvent.press(await findLockedSwitch('workspace.moreFeatures.distanceRates.subtitle'));
 
-            await waitFor(() => {
-                expect(screen.getByText(TestHelper.translateLocal('workspace.moreFeatures.distanceRates.commuterExclusionsOnTitle'))).toBeOnTheScreen();
-                expect(screen.getByText(TestHelper.translateLocal('workspace.moreFeatures.distanceRates.disableLockedByCommuterExclusionsPrompt'))).toBeOnTheScreen();
-                expect(screen.getByText(TestHelper.translateLocal('common.buttonConfirm'))).toBeOnTheScreen();
-            });
-        });
+                // Then the switch stays locked and explains that exclusions must be turned off first, so no hidden exclusion survives
+                await waitFor(() => {
+                    expect(screen.getByText(TestHelper.translateLocal('workspace.moreFeatures.distanceRates.commuterExclusionsOnTitle'))).toBeOnTheScreen();
+                    expect(screen.getByText(TestHelper.translateLocal('workspace.moreFeatures.distanceRates.disableLockedByCommuterExclusionsPrompt'))).toBeOnTheScreen();
+                    expect(screen.getByText(TestHelper.translateLocal('common.buttonConfirm'))).toBeOnTheScreen();
+                });
+            },
+        );
 
         it('keeps Distance rates available to re-enable when commuter exclusions remain active', async () => {
             await TestHelper.signInWithTestUser();

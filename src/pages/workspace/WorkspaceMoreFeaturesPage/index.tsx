@@ -126,8 +126,9 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
     const paymentBankAccountID = settings?.paymentBankAccountID;
     const isTravelBillingEnabled = getIsTravelBillingEnabled(getCardSettings(travelCardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US));
     const {canWrite: canWriteMoreFeatures, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
-    const hasHomeAndOfficeCommuterExclusions = policy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE;
-    const isDistanceRatesLockedByCommuterExclusions = !!policy?.areDistanceRatesEnabled && hasHomeAndOfficeCommuterExclusions;
+    // Any saved exclusion method (fixed distance or home and office) is still enforced by the backend while Distance rates are off
+    const hasCommuterExclusions = !!policy?.commuterExclusions?.method;
+    const isDistanceRatesLockedByCommuterExclusions = !!policy?.areDistanceRatesEnabled && hasCommuterExclusions;
 
     // The Vendors toggle reads policy.connections (via hasVendorFeature), which is empty on a
     // non-active workspace until a connections-aware read runs. OpenPolicyMoreFeaturesPage doesn't
@@ -477,7 +478,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
                                 if (!policyID) {
                                     return;
                                 }
-                                if (!isEnabled && hasHomeAndOfficeCommuterExclusions) {
+                                if (!isEnabled && hasCommuterExclusions) {
                                     promptDisableDistanceRatesForCommuterExclusions();
                                     return;
                                 }
