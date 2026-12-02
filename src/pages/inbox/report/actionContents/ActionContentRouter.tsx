@@ -531,6 +531,7 @@ function ActionContentRouter({
             <ExportIntegration
                 action={action}
                 originalReport={originalReport}
+                isThreadReportParentAction={isThreadReportParentAction}
             />
         );
     }

@@ -1513,6 +1513,12 @@ type OriginalMessageExportIntegration = {
     nonReimbursableUrls?: string[];
 
     /**
+     * The transaction IDs of the company card expenses in each record, aligned by index with `nonReimbursableUrls`.
+     * One record can hold several expenses, such as a split card charge.
+     */
+    nonReimbursableTransactionIDs?: string[][];
+
+    /**
      * An list of URLs to the report in the integration for out of pocket expenses
      */
     reimbursableUrls?: string[];

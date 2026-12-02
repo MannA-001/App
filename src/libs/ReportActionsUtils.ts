@@ -3614,6 +3614,41 @@ function getExportIntegrationLastMessageText(translate: LocalizedTranslate, repo
     return fragments.reduce((acc, fragment) => `${acc} ${fragment.text}`, '');
 }
 
+type ExportIntegrationFragment = {
+    text: string;
+    url: string;
+
+    /** Pressing the fragment opens the export action's thread, which lists the exported company card expenses */
+    shouldOpenThread?: boolean;
+};
+
+/** Integrations whose exporter sends `nonReimbursableTransactionIDs`, so their company card expenses can be listed one by one */
+const INTEGRATIONS_LISTING_COMPANY_CARD_EXPENSES = new Set<string>([CONST.EXPORT_LABELS.QBO, CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE]);
+
+/**
+ * The company card expenses of an export with several records, each with the URL of the record it was exported into.
+ * Empty when the message links to a single record, or the export has no aligned transaction IDs (exports made before the backend sent them).
+ */
+function getExportedCompanyCardExpenses(reportAction: OnyxEntry<ReportAction>): Array<{transactionID: string; url: string}> {
+    if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
+        return [];
+    }
+    const originalMessage = getOriginalMessage(reportAction);
+    const nonReimbursableUrls = originalMessage?.nonReimbursableUrls ?? [];
+    const nonReimbursableTransactionIDs = originalMessage?.nonReimbursableTransactionIDs;
+    if (
+        !INTEGRATIONS_LISTING_COMPANY_CARD_EXPENSES.has(originalMessage?.label ?? '') ||
+        nonReimbursableUrls.length < 2 ||
+        nonReimbursableTransactionIDs?.length !== nonReimbursableUrls.length
+    ) {
+        return [];
+    }
+    return nonReimbursableTransactionIDs.flatMap((transactionIDs, index) => {
+        const url = nonReimbursableUrls.at(index) ?? '';
+        return transactionIDs.map((transactionID) => ({transactionID, url: url.startsWith('https://') ? url : ''}));
+    });
+}
+
 function getExportIntegrationMessageHTML(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>, integrationName?: string, shouldOmitTrailingPeriod = false): string {
     const fragments = getExportIntegrationActionFragments(translate, reportAction, integrationName, shouldOmitTrailingPeriod);
     const htmlFragments = fragments.map((fragment) => (fragment.url ? `<a href="${fragment.url}">${fragment.text}</a>` : fragment.text));
@@ -3625,7 +3660,7 @@ function getExportIntegrationActionFragments(
     reportAction: OnyxEntry<ReportAction>,
     integrationName?: string,
     shouldOmitTrailingPeriod = false,
-): Array<{text: string; url: string}> {
+): ExportIntegrationFragment[] {
     if (reportAction?.actionName !== CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION) {
         throw Error(`received wrong action type. actionName: ${reportAction?.actionName}`);
     }
@@ -3641,7 +3676,7 @@ function getExportIntegrationActionFragments(
     const wasExportedAfterBase62 = (reportAction?.created ?? '') > '2022-11-14';
     const base62ReportID = getBase62ReportID(Number(reportID));
 
-    const result: Array<{text: string; url: string}> = [];
+    const result: ExportIntegrationFragment[] = [];
     if (isPending) {
         result.push({
             text: translate('report.actions.type.exportedToIntegration.pending', displayLabel),
@@ -3743,7 +3778,8 @@ function getExportIntegrationActionFragments(
             }
         }
 
-        result.push({text, url});
+        // HTML callers can't open the thread, so they keep the generic `url`
+        result.push(getExportedCompanyCardExpenses(reportAction).length > 0 ? {text, url, shouldOpenThread: true} : {text, url});
     }
 
     if (nonReimbursableUrls.length && travelBillingUrls.length) {
@@ -6542,6 +6578,7 @@ export {
     isActionableCardFraudAlert,
     isActionableWhisperRequiringWritePermission,
     getExportIntegrationActionFragments,
+    getExportedCompanyCardExpenses,
     getExportIntegrationLastMessageText,
     getExportIntegrationMessageHTML,
     getUpdateRoomDescriptionMessage,

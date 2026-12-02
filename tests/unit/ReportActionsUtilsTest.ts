@@ -1633,6 +1633,109 @@ describe('ReportActionsUtils', () => {
                 `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite} and successfully created a record for <a href="https://system.netsuite.com/1">out-of-pocket expenses</a>`,
             );
         });
+
+        it('opens the export thread for QuickBooks Online company card expenses once the exporter sends their transaction IDs', () => {
+            // Given a QuickBooks Online export of two card records that also lists the expenses in each record
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.QBO, ['https://qbo.intuit.com/app/expense?txnId=1', 'https://qbo.intuit.com/app/expense?txnId=2']);
+            Object.assign(action.originalMessage ?? {}, {nonReimbursableTransactionIDs: [['111'], ['222', '333']]});
+
+            // When the export confirmation is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then "company card expenses" opens the thread, and HTML callers keep the QuickBooks Expenses page as their link
+            expect(fragments.at(-1)).toEqual({text: 'company card expenses', url: 'https://qbo.intuit.com/app/expenses', shouldOpenThread: true});
+        });
+    });
+
+    describe('getExportedCompanyCardExpenses', () => {
+        const twoRecordUrls = ['https://qbo.intuit.com/app/expense?txnId=1', 'https://qbo.intuit.com/app/expense?txnId=2'];
+
+        function buildCardExportAction(label: string, nonReimbursableUrls: string[], nonReimbursableTransactionIDs?: string[][]): ExportedToIntegrationAction {
+            const action: ExportedToIntegrationAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION,
+                reportActionID: '1',
+                reportID: '123',
+                created: '2026-12-02 10:00:00.000',
+                message: [],
+            };
+            const originalMessage: OriginalMessageExportIntegration = {label, lastModified: '2026-12-02 10:00:00.000', nonReimbursableUrls, nonReimbursableTransactionIDs};
+            // The OldDot map intersects this payload with an action wrapper, so keep the mismatch at this fixture boundary.
+            Object.assign(action, {originalMessage});
+            return action;
+        }
+
+        it.each([CONST.EXPORT_LABELS.QBO, CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE])('lists one row per %s company card expense, sharing the URL of its record', (label) => {
+            // Given an export where the second QuickBooks record holds two expenses (a split card charge)
+            const action = buildCardExportAction(label, twoRecordUrls, [['111'], ['222', '333']]);
+
+            // When the rows are built
+            const expenses = ReportActionsUtils.getExportedCompanyCardExpenses(action);
+
+            // Then each expense gets a row that opens the record it was exported into
+            expect(expenses).toEqual([
+                {transactionID: '111', url: 'https://qbo.intuit.com/app/expense?txnId=1'},
+                {transactionID: '222', url: 'https://qbo.intuit.com/app/expense?txnId=2'},
+                {transactionID: '333', url: 'https://qbo.intuit.com/app/expense?txnId=2'},
+            ]);
+        });
+
+        it('lists nothing for exports made before the backend sent transaction IDs', () => {
+            // Given an older QuickBooks Online export without nonReimbursableTransactionIDs
+            const action = buildCardExportAction(CONST.EXPORT_LABELS.QBO, twoRecordUrls);
+
+            // When the rows are built
+            const expenses = ReportActionsUtils.getExportedCompanyCardExpenses(action);
+
+            // Then there is no table, so the message keeps its generic QuickBooks link
+            expect(expenses).toEqual([]);
+        });
+
+        it('lists nothing when the export has only one company card record', () => {
+            // Given a single record, which the message already links to directly
+            const action = buildCardExportAction(CONST.EXPORT_LABELS.QBO, [twoRecordUrls.at(0) ?? ''], [['111', '222']]);
+
+            // When the rows are built
+            const expenses = ReportActionsUtils.getExportedCompanyCardExpenses(action);
+
+            // Then today's direct link stays
+            expect(expenses).toEqual([]);
+        });
+
+        it('lists nothing for integrations that keep their list links', () => {
+            // Given a Xero export, whose exporter does not send the field yet
+            const action = buildCardExportAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.xero, twoRecordUrls, [['111'], ['222']]);
+
+            // When the rows are built
+            const expenses = ReportActionsUtils.getExportedCompanyCardExpenses(action);
+
+            // Then Xero keeps its bank account link
+            expect(expenses).toEqual([]);
+        });
+
+        it('lists nothing when the IDs are not aligned with the URLs', () => {
+            // Given a malformed payload with fewer ID entries than records
+            const action = buildCardExportAction(CONST.EXPORT_LABELS.QBO, twoRecordUrls, [['111']]);
+
+            // When the rows are built
+            const expenses = ReportActionsUtils.getExportedCompanyCardExpenses(action);
+
+            // Then no row can open the wrong QuickBooks record
+            expect(expenses).toEqual([]);
+        });
+
+        it('does not link a row to a non-https record', () => {
+            // Given a record URL that is not https, which the row must not open
+            const action = buildCardExportAction(CONST.EXPORT_LABELS.QBO, ['http://qbo.intuit.com/app/expense?txnId=1', twoRecordUrls.at(1) ?? ''], [['111'], ['222']]);
+
+            // When the rows are built
+            const expenses = ReportActionsUtils.getExportedCompanyCardExpenses(action);
+
+            // Then the expense still shows, without a link
+            expect(expenses).toEqual([
+                {transactionID: '111', url: ''},
+                {transactionID: '222', url: 'https://qbo.intuit.com/app/expense?txnId=2'},
+            ]);
+        });
     });
 
     describe('getReportActionMessageFragments', () => {
