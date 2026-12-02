@@ -180,6 +180,15 @@ describe('IOURequestStartPage manual tab content', () => {
         expect(screen.queryByTestId(CONFIRMATION_TEST_ID)).not.toBeOnTheScreen();
     });
 
+    it('shows a loader instead of the embedded confirmation while a time draft is still pending its reset to manual', async () => {
+        // Given a draft that is still a time request, which is what the manual tab sees right after switching back from the Time tab
+        await renderStartPage({iouRequestType: CONST.IOU.REQUEST_TYPE.TIME});
+
+        // Then the manual tab waits for the reset, so the confirmation remounts and re-applies the workspace's reimbursable and billable defaults
+        expect(screen.getByTestId(LOADER_TEST_ID)).toBeOnTheScreen();
+        expect(screen.queryByTestId(CONFIRMATION_TEST_ID)).not.toBeOnTheScreen();
+    });
+
     it('shows the embedded confirmation once the draft is a manual request', async () => {
         // Given the new manual expense flow beta and a draft that has been reset to a manual request
         await renderStartPage({iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL});

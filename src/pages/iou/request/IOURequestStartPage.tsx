@@ -27,7 +27,7 @@ import {isPerDiemEligiblePolicy, isTimeTrackingEnabled} from '@libs/PolicyUtils'
 import {getPayeeName} from '@libs/ReportUtils';
 import {endSpan} from '@libs/telemetry/activeSpans';
 import {cancelTracking} from '@libs/telemetry/submitFollowUpAction';
-import {isPerDiemRequest, isScanRequest} from '@libs/TransactionUtils';
+import {isPerDiemRequest, isScanRequest, isTimeRequest} from '@libs/TransactionUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
@@ -261,7 +261,7 @@ function IOURequestStartPage({
                 reportDraft={reportDraft}
             />
         );
-    } else if (shouldUseTab && (isScanRequest(transaction) || isPerDiemRequest(transaction))) {
+    } else if (shouldUseTab && (isScanRequest(transaction) || isPerDiemRequest(transaction) || isTimeRequest(transaction))) {
         // Only the tabbed flows can land here with a stale draft, and only they run the reset that clears it
         // (`resetIOUTypeIfChanged` is wired to `onTabSelected` below). PAY renders no tabs, so it must skip this
         // branch or a leftover scan/per-diem draft would strand it on a loader with no way out but the back button.
@@ -270,7 +270,8 @@ function IOURequestStartPage({
         // draft does throwaway work that is immediately discarded once the reset lands - for scan a heavy first
         // render (scan loader, reading the receipt blob), and for per diem the confirmation renders per-diem UI
         // (wrong fields, and the "Confirm page shows per diem" bug). Wait for the reset so the manual confirmation
-        // mounts once against the rebuilt manual draft.
+        // mounts once against the rebuilt manual draft. Time needs it too: the reset drops the reimbursable and billable
+        // defaults, and only a fresh mount makes ExpenseDefaultsSetter apply them again.
         // The header and tab bar remain visible above this loader, so per UI-1 use ActivityIndicator (users can still go back) instead of FullScreenLoadingIndicator.
         manualContent = (
             <View style={[styles.flex1, styles.fullScreenLoading]}>
