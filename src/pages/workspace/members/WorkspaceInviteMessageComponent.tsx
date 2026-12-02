@@ -34,7 +34,7 @@ import {
 } from '@libs/actions/Policy/Member';
 import {setWorkspaceInviteMessageDraft} from '@libs/actions/Policy/Policy';
 import {callIfAuthenticated} from '@libs/actions/Session';
-import {saveFastEditApprovalWorkflow} from '@libs/actions/Workflow';
+import {importApprovalWorkflowRules, saveFastEditApprovalWorkflow} from '@libs/actions/Workflow';
 import {getEnabledCategoriesCount} from '@libs/CategoryUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -284,6 +284,18 @@ function WorkspaceInviteMessageComponent({
                 categoryVisibilityMemberAccountIDs,
             },
         );
+        // Under approval workflow rules the backend lists new members in the default workflow's rules, which win over `submitsTo`,
+        // so the picked approver is saved as rules too, the way a spreadsheet import saves the approvers it lists.
+        if (shouldUseApprovalWorkflowRules && shouldShowApproverRow && validatedApprover && validatedApprover !== defaultApprover) {
+            const invitedEmails = Object.keys(invitedEmailsToAccountIDsDraft ?? {});
+            importApprovalWorkflowRules({
+                policy,
+                rules: rulesCollection,
+                members: invitedEmails.map((email) => ({email, approvers: [{email: validatedApprover}]})),
+                addedMemberEmails: invitedEmails,
+                currentUserLogin,
+            });
+        }
         setWorkspaceInviteMessageDraft(policyID, welcomeNote ?? null);
         clearWorkspaceInviteWorkArrangementDraft(policyID);
         clearDraftValues(ONYXKEYS.FORMS.WORKSPACE_INVITE_MESSAGE_FORM);
