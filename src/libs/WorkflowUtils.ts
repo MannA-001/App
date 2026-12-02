@@ -136,6 +136,21 @@ function getApproversFromImportedApprovers(importedApprovers: ImportedSpreadshee
     ]);
 }
 
+/** A workflow's approvers the way a spreadsheet lists them, the reverse of `getApproversFromImportedApprovers` */
+function getImportedApproversFromApprovers(approvers: Approver[]): ImportedSpreadsheetApprover[] {
+    const importedApprovers: ImportedSpreadsheetApprover[] = [];
+    for (const {email, overLimitAmount} of approvers) {
+        const previousApprover = importedApprovers.at(-1);
+        if (overLimitAmount && previousApprover) {
+            previousApprover.approvalLimit = overLimitAmount;
+            previousApprover.overLimitForwardsTo = email;
+            continue;
+        }
+        importedApprovers.push({email});
+    }
+    return importedApprovers;
+}
+
 /** Whether the email names someone, rather than the "no one" Expensify Classic can store for nobody */
 function isApproverEmail(email: string | undefined): email is string {
     return !!email && email.toLowerCase() !== CONST.POLICY.EMPLOYEE_NO_ONE;
@@ -2819,6 +2834,7 @@ export {
     getApprovalForkDescription,
     getApproverTitles,
     getApproversFromImportedApprovers,
+    getImportedApproversFromApprovers,
     getDefaultWorkflowRules,
     getDefaultFlaggedSubmittersOutsideWorkflow,
     buildMembersFromEmails,

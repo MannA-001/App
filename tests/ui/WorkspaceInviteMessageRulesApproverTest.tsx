@@ -6,7 +6,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {addMembersToWorkspace, setWorkspaceInviteApproverDraft} from '@libs/actions/Policy/Member';
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
-import {convertApprovalWorkflowRulesToWorkflows} from '@libs/WorkflowUtils';
+import {buildApprovalWorkflowRules, convertApprovalWorkflowRulesToWorkflows} from '@libs/WorkflowUtils';
 
 import WorkspaceInviteMessageComponent from '@pages/workspace/members/WorkspaceInviteMessageComponent';
 
@@ -181,8 +181,7 @@ describe('WorkspaceInviteMessageComponent - approver picked under approval workf
         });
     });
 
-    it('saves the picked approver as approval rules, since the backend lists new members in the default workflow rules', async () => {
-        // Given the invite page of a workspace whose default workflow is saved as rules, with Carol picked as Dana's approver
+    async function inviteDana() {
         render(
             <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
                 <PortalProvider>
@@ -198,27 +197,59 @@ describe('WorkspaceInviteMessageComponent - approver picked under approval workf
             </ComposeProviders>,
         );
         await waitForBatchedUpdatesWithAct();
-
-        // When the admin sends the invite
         fireEvent.press(screen.getByText('Invite'));
         await waitForBatchedUpdatesWithAct();
+    }
 
-        // Then Dana is invited with Carol as their approver
-        expect(addMembersToWorkspaceMock.mock.lastCall?.[8]?.approverEmail).toBe(CAROL_EMAIL);
-
-        // And once the backend has added Dana (submitting to the default approver, as it does), the rules still route
-        // Dana to Carol instead of keeping them in Bob's default workflow
-        const policyWithDana: Policy = {
-            ...buildPolicy(),
-            employeeList: {...buildPolicy().employeeList, [DANA_EMAIL]: {email: DANA_EMAIL, submitsTo: BOB_EMAIL, role: CONST.POLICY.ROLE.USER}},
-        };
+    /** The workflows once the backend has added Dana, who it gives the default approver as `submitsTo` */
+    async function getWorkflowsWithDana() {
+        const policy = buildPolicy();
+        const policyWithDana: Policy = {...policy, employeeList: {...policy.employeeList, [DANA_EMAIL]: {email: DANA_EMAIL, submitsTo: BOB_EMAIL, role: CONST.POLICY.ROLE.USER}}};
         const {approvalWorkflows} = convertApprovalWorkflowRulesToWorkflows({
             policy: policyWithDana,
             personalDetails: {},
             localeCompare: (a: string, b: string) => a.localeCompare(b),
             rules: getApprovalWorkflowRulesForPolicy(await getRulesCollection(), POLICY_ID),
         });
-        const danaWorkflow = approvalWorkflows.find((workflow) => workflow.members.some((member) => member.email === DANA_EMAIL));
+        return approvalWorkflows;
+    }
+
+    it('saves the picked approver as approval rules, since the backend lists new members in the default workflow rules', async () => {
+        // Given the invite page of a workspace whose default workflow is saved as rules, with Carol picked as Dana's approver
+        // When the admin sends the invite
+        await inviteDana();
+
+        // Then Dana is invited with Carol as their approver
+        expect(addMembersToWorkspaceMock.mock.lastCall?.[8]?.approverEmail).toBe(CAROL_EMAIL);
+
+        // And the rules route Dana to Carol instead of keeping them in Bob's default workflow
+        const danaWorkflow = (await getWorkflowsWithDana()).find((workflow) => workflow.members.some((member) => member.email === DANA_EMAIL));
         expect(danaWorkflow?.approvers.at(0)?.email).toBe(CAROL_EMAIL);
+    });
+
+    it("adds the invited member to the workflow the picked approver already starts, keeping that workflow's later steps", async () => {
+        // Given Carol already starts a workflow that forwards to the owner after her, with the owner's reports in it
+        await act(async () => {
+            for (const [index, rule] of buildApprovalWorkflowRules({
+                members: [{email: OWNER_EMAIL, displayName: 'owner'}],
+                approvers: [
+                    {email: CAROL_EMAIL, displayName: 'carol'},
+                    {email: BOB_EMAIL, displayName: 'bob'},
+                ],
+                isDefault: false,
+            }).entries()) {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}carol${index}`, {...rule, scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID});
+            }
+            await setWorkflowRules('default', [CAROL_EMAIL], BOB_EMAIL, true);
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // When the admin invites Dana with Carol picked as their approver
+        await inviteDana();
+
+        // Then Dana joins Carol's workflow, with both its steps, instead of starting a one-step workflow of their own
+        const danaWorkflow = (await getWorkflowsWithDana()).find((workflow) => workflow.members.some((member) => member.email === DANA_EMAIL));
+        expect(danaWorkflow?.approvers.map((approver) => approver.email)).toEqual([CAROL_EMAIL, BOB_EMAIL]);
+        expect(danaWorkflow?.members.map((member) => member.email).sort()).toEqual([DANA_EMAIL, OWNER_EMAIL]);
     });
 });

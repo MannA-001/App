@@ -6,6 +6,8 @@ import type {TranslationPaths} from '@src/languages/types';
 import {getForwardsToFromRules} from '@src/libs/PolicyUtils';
 import {isApprovalWorkflowRule} from '@src/libs/RuleUtils';
 import {
+    getApproversFromImportedApprovers,
+    getImportedApproversFromApprovers,
     applyApprovalWorkflowRulesDiff,
     buildApprovalWorkflowRules,
     buildApprovalWorkflowRulesForSave,
@@ -4403,6 +4405,17 @@ describe('WorkflowUtils', () => {
                     settingsRoute: ROUTES.WORKSPACE_CONNECTIONS.getRoute(POLICY_ID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.PEOPLE),
                 });
             });
+        });
+    });
+    describe('getImportedApproversFromApprovers', () => {
+        it('lists an over-limit approver with the approver whose limit adds them, so importing it gives back the same chain', () => {
+            // Given a chain where Bob's reports over $100 go to Carol before the owner
+            const importedApprovers = [{email: 'bob@test.com', approvalLimit: 10000, overLimitForwardsTo: 'carol@test.com'}, {email: 'owner@test.com'}];
+            const approvers = getApproversFromImportedApprovers(importedApprovers);
+
+            // When the chain is turned back into the spreadsheet's form
+            // Then Carol is listed on Bob's row again instead of as a step of her own
+            expect(getImportedApproversFromApprovers(approvers)).toEqual(importedApprovers);
         });
     });
 });

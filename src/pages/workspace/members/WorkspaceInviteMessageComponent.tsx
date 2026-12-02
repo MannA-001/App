@@ -57,6 +57,7 @@ import {getAllPolicyExpenseChatReportActions} from '@libs/ReportUtils';
 import {startSpan} from '@libs/telemetry/activeSpans';
 import updateMultilineInputRange from '@libs/updateMultilineInputRange';
 import {getSearchParamFromPath} from '@libs/Url';
+import {getImportedApproversFromApprovers} from '@libs/WorkflowUtils';
 
 import variables from '@styles/variables';
 
@@ -164,7 +165,7 @@ function WorkspaceInviteMessageComponent({
 
     // `approvalMode` can drift from the actual workflow structure because it is updated optimistically.
     // Dynamic external workflows that hide people also have no selectable approver.
-    const {isAdvanceApproval, rulesCollection, shouldUseApprovalWorkflowRules} = useApprovalWorkflows(policy);
+    const {approvalWorkflows, isAdvanceApproval, rulesCollection, shouldUseApprovalWorkflowRules} = useApprovalWorkflows(policy);
 
     // Dynamic External Workflow also routes by each member's approver, even when the derived workflows look basic.
     const isDynamicExternalApproval = hasDynamicExternalWorkflow(policy) && isControlPolicy(policy);
@@ -288,10 +289,13 @@ function WorkspaceInviteMessageComponent({
         // so the picked approver is saved as rules too, the way a spreadsheet import saves the approvers it lists.
         if (shouldUseApprovalWorkflowRules && shouldShowApproverRow && validatedApprover && validatedApprover !== defaultApprover) {
             const invitedEmails = Object.keys(invitedEmailsToAccountIDsDraft ?? {});
+            // A workflow the picked approver already starts is joined with its later steps, the way `submitsTo` follows their chain
+            const pickedApproverWorkflow = approvalWorkflows.find((workflow) => workflow.approvers.at(0)?.email === validatedApprover);
+            const approvers = pickedApproverWorkflow ? getImportedApproversFromApprovers(pickedApproverWorkflow.approvers) : [{email: validatedApprover}];
             importApprovalWorkflowRules({
                 policy,
                 rules: rulesCollection,
-                members: invitedEmails.map((email) => ({email, approvers: [{email: validatedApprover}]})),
+                members: invitedEmails.map((email) => ({email, approvers})),
                 addedMemberEmails: invitedEmails,
                 currentUserLogin,
             });
