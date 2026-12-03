@@ -293,6 +293,35 @@ describe('getViolationsOnyxData', () => {
             expect(result.value).not.toContainEqual(customUnitOutOfPolicyViolation);
         });
 
+        it.each([
+            ['no violation yet', [] as TransactionViolation[]],
+            ['a violation from the server', [customUnitOutOfPolicyViolation]],
+        ])('should leave the rate violations as they are (%s) when the workspace rates have not loaded', (_, existingViolations) => {
+            // Given a distance expense on a workspace whose copy on this device has no rates yet (a member who just moved an expense there)
+            transaction.iouRequestType = CONST.IOU.REQUEST_TYPE.DISTANCE;
+            policy.customUnits = undefined;
+
+            // When its violations are recalculated
+            const result = ViolationsUtils.getViolationsOnyxData({
+                isVendorMatchingBetaEnabled: false,
+                ownerLogin: undefined,
+                updatedTransaction: transaction,
+                transactionViolations: existingViolations,
+                policy,
+                policyTagList: policyTags,
+                policyCategories,
+                hasDependentTags: false,
+                isInvoiceTransaction: false,
+            });
+
+            // Then the rate can't be judged, so no "Rate not valid" is added and the server's verdict is kept
+            if (existingViolations.length) {
+                expect(result.value).toContainEqual(customUnitOutOfPolicyViolation);
+            } else {
+                expect(result.value).not.toContainEqual(expect.objectContaining({name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY}));
+            }
+        });
+
         it('should add the customUnitOutOfPolicy violation if the distance rate exists but is disabled', () => {
             const customUnitRateID = 'rate_id';
             transaction.iouRequestType = CONST.IOU.REQUEST_TYPE.DISTANCE;
