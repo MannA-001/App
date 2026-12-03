@@ -308,6 +308,23 @@ describe('DynamicWorkspaceOwnerChangeWrapperPage', () => {
         expect(requestWorkspaceOwnerChange).toHaveBeenCalledWith(expect.objectContaining({id: '1'}), CURRENT_USER_ACCOUNT_ID, 'admin@example.com');
     });
 
+    it('shows the offline view instead of an endless spinner while the queued transfer waits offline', async () => {
+        // Given the user is offline, and the queued transfer marks the workspace as loading the way its optimistic data does
+        mockIsOffline = true;
+        await setPolicies(createOwnerPolicy('1'));
+        jest.mocked(requestWorkspaceOwnerChange).mockImplementationOnce(() => {
+            Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {isLoading: true});
+        });
+
+        // When the user opens the transfer flow
+        renderOwnerChangePage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the transfer is still queued for when the user is back online, and the page says it needs a connection
+        expect(requestWorkspaceOwnerChange).toHaveBeenCalledWith(expect.objectContaining({id: '1'}), CURRENT_USER_ACCOUNT_ID, 'admin@example.com');
+        expect(screen.getByText('You appear to be offline.')).toBeOnTheScreen();
+    });
+
     it('asks about all of the owner workspaces once the user saves a billing card', async () => {
         // Given the user has no billing card, so the check fails and the card form shows
         await setPolicies(createOwnerPolicy('1'), createOwnerPolicy('2'));

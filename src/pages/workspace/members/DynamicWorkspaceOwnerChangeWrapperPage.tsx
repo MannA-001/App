@@ -1,4 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
+import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import ScreenWrapper from '@components/ScreenWrapper';
 
@@ -187,35 +188,38 @@ function DynamicWorkspaceOwnerChangeWrapperPage({route, policy, isLoadingPolicy}
                         Navigation.goBack(backPath);
                     }}
                 />
-                <View style={[styles.containerWithSpaceBetween, shouldShowPaymentCardForm ? styles.ph0 : styles.ph5, styles.pb0]}>
-                    {isLoading && (
-                        <View style={[StyleSheet.absoluteFill, styles.fullScreenLoading]}>
-                            <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
-                        </View>
-                    )}
-                    {shouldShowPaymentCardForm && (
-                        <WorkspaceOwnerPaymentCardForm
-                            policy={policy}
-                            onAddPaymentCard={otherOwnerPolicyIDs.length > 0 ? addPaymentCardAndCheckAllWorkspaces : undefined}
-                        />
-                    )}
-                    {!isLoading && !shouldShowPaymentCardForm && shouldShowAllWorkspacesCheck && (
-                        <WorkspaceOwnerChangeAllWorkspacesCheck
-                            policy={policy}
-                            policyIDs={transferablePolicyIDs}
-                            subscriptionTransfer={subscriptionTransfer}
-                            onTakeOverAllWorkspaces={takeOverAllWorkspaces}
-                            onTakeOverThisWorkspace={takeOverThisWorkspace}
-                        />
-                    )}
-                    {!isLoading && !shouldShowPaymentCardForm && !shouldShowAllWorkspacesCheck && (
-                        <WorkspaceOwnerChangeCheck
-                            policy={policy}
-                            accountID={accountID}
-                            error={error}
-                        />
-                    )}
-                </View>
+                {/* The transfer stays queued offline and continues on reconnect, but its steps need the server's answer */}
+                <FullPageOfflineBlockingView>
+                    <View style={[styles.containerWithSpaceBetween, shouldShowPaymentCardForm ? styles.ph0 : styles.ph5, styles.pb0]}>
+                        {isLoading && (
+                            <View style={[StyleSheet.absoluteFill, styles.fullScreenLoading]}>
+                                <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
+                            </View>
+                        )}
+                        {shouldShowPaymentCardForm && (
+                            <WorkspaceOwnerPaymentCardForm
+                                policy={policy}
+                                onAddPaymentCard={otherOwnerPolicyIDs.length > 0 ? addPaymentCardAndCheckAllWorkspaces : undefined}
+                            />
+                        )}
+                        {!isLoading && !shouldShowPaymentCardForm && shouldShowAllWorkspacesCheck && (
+                            <WorkspaceOwnerChangeAllWorkspacesCheck
+                                policy={policy}
+                                policyIDs={transferablePolicyIDs}
+                                subscriptionTransfer={subscriptionTransfer}
+                                onTakeOverAllWorkspaces={takeOverAllWorkspaces}
+                                onTakeOverThisWorkspace={takeOverThisWorkspace}
+                            />
+                        )}
+                        {!isLoading && !shouldShowPaymentCardForm && !shouldShowAllWorkspacesCheck && (
+                            <WorkspaceOwnerChangeCheck
+                                policy={policy}
+                                accountID={accountID}
+                                error={error}
+                            />
+                        )}
+                    </View>
+                </FullPageOfflineBlockingView>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
     );
