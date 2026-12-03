@@ -44,7 +44,7 @@ function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [lastVisitedPath] = useOnyx(ONYXKEYS.LAST_VISITED_PATH);
     const isAccountLoading = account?.isLoading;
-    const {authTokenType, shortLivedAuthToken = '', shortLivedToken = '', exitTo} = route?.params ?? {};
+    const {authTokenType, shortLivedAuthToken = '', shortLivedToken = '', exitTo, isSAML} = route?.params ?? {};
     const {translate, formatPhoneNumber} = useLocalize();
     const {showConfirmModal, closeModalByID} = useConfirmModal();
 
@@ -52,6 +52,8 @@ function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
     // HybridApp doesn't update its launch URL for later links, so we skip this check there. The old mobile app names the token shortLivedToken.
     const linkToken = shortLivedAuthToken || shortLivedToken;
     const isInitialURLForRoute = !!initialURL && (CONFIG.IS_HYBRID_APP || (!!linkToken && initialURL.includes(linkToken)));
+    // The public /transition page already signed in with this SAML token and returns the user to their page, so a second sign-in or a trip Home here would undo that
+    const isHandledSAMLReturn = !!isSAML && !!linkToken && linkToken === getLastShortAuthToken();
 
     useEffect(() => {
         if (!initialURL || !isInitialURLForRoute) {
@@ -190,7 +192,7 @@ function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
         }
         const isLoggingInAsDelegate = isLoggingInAsDelegateSessionUtils(transitionURL);
 
-        if (isLoggingInAsDelegate) {
+        if (isLoggingInAsDelegate || isHandledSAMLReturn) {
             return;
         }
 
@@ -223,7 +225,7 @@ function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
     }, [initialURL]);
 
     useEffect(() => {
-        if (!isInitialURLForRoute) {
+        if (!isInitialURLForRoute || isHandledSAMLReturn) {
             return;
         }
 

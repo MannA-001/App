@@ -9,6 +9,8 @@ import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {AuthScreensParamList} from '@libs/Navigation/types';
 
+import {setLastShortAuthToken} from '@libs/Network/NetworkStore';
+
 import Navigation from '@navigation/Navigation';
 
 import LogOutPreviousUserPage from '@pages/LogOutPreviousUserPage';
@@ -382,5 +384,19 @@ describe('LogOutPreviousUserPage', () => {
 
         // Then dismissing the modal does not move the user, because they are no longer on the transition page
         expect(jest.mocked(Navigation.goBack).mock.calls.length).toBe(goBackCallCountBeforeDismiss);
+    });
+
+    it('leaves a SAML return to the sign-in the transition page already started', async () => {
+        // Given a SAML return link whose token the public transition page already used to sign in, which then mounted the signed-in screens
+        mockInitialURL = `https://new.expensify.com/${ROUTES.TRANSITION_BETWEEN_APPS}?shortLivedAuthToken=saml-token&isSAML=true`;
+        setLastShortAuthToken('saml-token');
+
+        // When this page mounts for the leftover transition route
+        renderPage({shortLivedAuthToken: 'saml-token', isSAML: true, shouldForceLogin: ''});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it neither signs in with the used token again nor goes Home, which would replace the page the sign-in returns to
+        expect(signInWithShortLivedAuthToken).not.toHaveBeenCalled();
+        expect(Navigation.goBack).not.toHaveBeenCalledWith(ROUTES.HOME);
     });
 });
