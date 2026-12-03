@@ -1,4 +1,3 @@
-import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import CollapsibleHeaderOnKeyboardGroupMember from '@components/CollapsibleHeaderOnKeyboard/GroupMember';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
@@ -83,7 +82,8 @@ function CountrySelectionList({isEditing, selectedCountry, countries, onCountryS
     };
 
     return (
-        <FullPageOfflineBlockingView>
+        // Countries are bundled data, so the list works offline; Next stays disabled because the next step needs the server
+        <>
             <CollapsibleHeaderOnKeyboardGroupMember>
                 <View style={styles.ph5}>
                     <Text style={[styles.textHeadlineLineHeightXXL, styles.mb6]}>{translate('addPersonalBankAccount.countrySelectionStepHeader')}</Text>
@@ -107,7 +107,7 @@ function CountrySelectionList({isEditing, selectedCountry, countries, onCountryS
                 shouldFooterBeInsideList={shouldFooterBeInsideList}
                 shouldStopPropagation
             />
-        </FullPageOfflineBlockingView>
+        </>
     );
 }
 
