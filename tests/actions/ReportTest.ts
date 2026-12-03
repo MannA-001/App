@@ -4377,6 +4377,39 @@ describe('actions/Report', () => {
         });
     });
 
+    it.each([
+        ['excludes the workspace', '-policyID:5678', false],
+        ['only shows another workspace', 'policyID:9999', false],
+        ['only shows this workspace', 'policyID:5678', true],
+        ['excludes another workspace', '-policyID:9999', true],
+        ['shows only approved reports', 'status:approved', false],
+    ])('should add the new report to the Reports snapshot only when it matches the search filters (search %s)', async (_, filter, shouldBeInSnapshot) => {
+        // Given the Spend > Reports page is filtered so that a report on workspace 5678 does or doesn't match
+        const {buildSearchQueryJSON} = jest.requireActual<typeof SearchQueryUtilsType>('@src/libs/SearchQueryUtils');
+        const queryJSON = buildSearchQueryJSON(`type:expense-report ${filter}`);
+        jest.spyOn(require('@src/libs/SearchQueryUtils'), 'getCurrentSearchQueryJSON').mockImplementationOnce(() => ({...queryJSON, hash: currentHash}));
+        const policyID = '5678';
+        const policy = {...createRandomPolicy(Number(policyID)), type: CONST.POLICY.TYPE.TEAM};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+
+        // When a report is created on that workspace (offline it stays optimistic, so nothing from the server replaces it)
+        const {reportID} = Report.createNewReport({
+            ownerPersonalDetails: {accountID: 1234},
+            hasViolations: false,
+            isASAPSubmitBetaEnabled: false,
+            policy,
+            isTrackIntentUser: false,
+            getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+            rules: undefined,
+            personalDetailsByLogins: {},
+        });
+        await waitForBatchedUpdates();
+
+        // Then it appears in the search results only if the search would list it
+        const snapshot = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.SNAPSHOT}${currentHash}`);
+        expect(!!snapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]).toBe(shouldBeInSnapshot);
+    });
+
     describe('completeOnboarding', () => {
         const TEST_USER_LOGIN = 'test@gmail.com';
         const TEST_USER_ACCOUNT_ID = 1;

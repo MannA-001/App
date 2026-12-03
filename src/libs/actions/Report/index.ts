@@ -194,7 +194,8 @@ import {
     restoreAttachmentAnchorAttributes,
     restoreAttachmentAnchorLabels,
 } from '@libs/ReportUtils';
-import {buildOptimisticSnapshotData, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {buildOptimisticSnapshotData, getCurrentSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
+import {isEligibleForStatus} from '@libs/SearchSuggestionUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {startSendMessagePhase} from '@libs/telemetry/sendMessageSpans';
 import {
@@ -5135,7 +5136,10 @@ function buildNewReportOptimisticData({
     }
 
     const currentSearchQueryJSON = getCurrentSearchQueryJSON();
-    if (currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
+    const searchPolicyIDs = getFilterFromQuery(currentSearchQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
+    // A workspace filter keeps only the listed workspaces, or drops them when negated
+    const isInSearchWorkspaces = !searchPolicyIDs.value?.length || (!!policy?.id && searchPolicyIDs.value.includes(policy.id)) !== !!searchPolicyIDs.isNegated;
+    if (currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT && isInSearchWorkspaces && isEligibleForStatus(currentSearchQueryJSON, optimisticReportData)) {
         // Initializing as an empty typed object to allow dynamic key assignment resolves TypeScript type inference issue
         const optimisticSnapshotData: SearchResultDataType = {};
         optimisticSnapshotData[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] = optimisticReportData;
