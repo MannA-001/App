@@ -3,7 +3,7 @@ import type {SearchCompareMode} from '@components/Search/types';
 import {buildSearchQueryJSON, buildSearchQueryString, getFilterFromQuery} from '@libs/SearchQueryUtils';
 import {isSearchDataLoaded} from '@libs/SearchUIUtils';
 
-import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
+import INSIGHTS_DASHBOARD_SPECS, {applyViolationStage} from '@pages/Insights/dashboardSpecs';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import {INSIGHTS_RUNNING_TOTAL_GROUP_BY} from '@pages/Insights/insightsFilters';
 import type {InsightsQuery} from '@pages/Insights/insightsQueries';
@@ -657,17 +657,33 @@ describe('insightsQueries', () => {
             expect(chartQuery).toBe(applyInsightsFilters(SPEND_SPEC.headlineChart, filters, undefined, '2026-10-08'));
         });
 
-        it('adds nothing to charts that filter on a date other than the expense date', () => {
-            // Given the chart of violations kept at submission, which filters on any submission date, over this year
-            const chart = getComplianceChart(CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_SUBMITTER);
+        it('stops a chart that filters on another date at today on that date', () => {
+            // Given Violations over time, which plots submissions and so filters on any submission date, over this month, which runs past October 8
+            const chart = COMPLIANCE_SPEC.headlineChart;
             expect(chart.dateFilterKey).toBe(CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION);
-            const filters: InsightsFilters = {...FILTERS, date: {preset: CONST.SEARCH.DATE_PRESETS.THIS_YEAR}};
+            const filters: InsightsFilters = {...FILTERS, date: {preset: CONST.SEARCH.DATE_PRESETS.THIS_MONTH}};
 
-            // When its query is built to stop at today
+            // When its View on Spend query is built to stop at today
             const chartQuery = applyInsightsFilters(chart, filters, undefined, '2026-10-08');
 
-            // Then the query is the same as one that doesn't stop at today, since expense dates don't bound that chart
-            expect(chartQuery).toBe(applyInsightsFilters(chart, filters));
+            // Then Spend only lists the days the chart plots, bounded on the submission date like the chart, so no empty days after today are listed
+            expect(chartQuery).toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION}:${CONST.SEARCH.DATE_PRESETS.THIS_MONTH}`);
+            expect(chartQuery).toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION}<=2026-10-08`);
+            expect(chartQuery).not.toContain('date<=');
+        });
+
+        it('starts an approvers chart at the day violations are tracked from, on the approval date', () => {
+            // Given Violations over time switched to approvers, which filters on any approval date, over a range that starts before violations are tracked
+            const chart = applyViolationStage(COMPLIANCE_SPEC.headlineChart, CONST.INSIGHTS.VIOLATION_STAGE.APPROVED);
+            const filters: InsightsFilters = {...FILTERS, date: {from: '2026-05-01', to: '2026-06-30'}};
+
+            // When its query is built with the day the snapshot tracks violations from
+            const chartQuery = applyInsightsFilters(chart, filters, undefined, '2026-10-08', '2026-06-01');
+
+            // Then the approval date starts at the tracking day and keeps the range's end, like the chart
+            expect(chartQuery).toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL}>=2026-06-01`);
+            expect(chartQuery).toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL}<=2026-06-30`);
+            expect(chartQuery).not.toContain('2026-05-01');
         });
     });
 

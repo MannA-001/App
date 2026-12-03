@@ -59,8 +59,13 @@ function getDayAfter(date: Date): string {
     return format(addDays(date, 1), CONST.DATE.FNS_FORMAT_STRING);
 }
 
-/** Builds the filter that narrows the date range to the days the chart has data for: from `trackedFrom` when the range starts earlier, through `lastDay` when it ends later. A custom range keeps the bound that isn't narrowed. */
-function buildDataDaysFormValues(date: InsightsFilters['date'], lastDay: string, trackedFrom: string | undefined): Partial<SearchAdvancedFiltersForm> {
+/** Builds the filter that narrows the date range to the days the chart has data for: from `trackedFrom` when the range starts earlier, through `lastDay` when it ends later, on the date the chart is filtered by. A custom range keeps the bound that isn't narrowed. */
+function buildDataDaysFormValues(
+    date: InsightsFilters['date'],
+    lastDay: string,
+    trackedFrom: string | undefined,
+    dateFilterKey: InsightsDateFilterKey = CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+): Partial<SearchAdvancedFiltersForm> {
     const {start, end} = getInsightsDateRange(date);
     const from = trackedFrom && (!start || start < trackedFrom) ? trackedFrom : undefined;
     const to = end && end > lastDay ? lastDay : undefined;
@@ -68,7 +73,7 @@ function buildDataDaysFormValues(date: InsightsFilters['date'], lastDay: string,
         return {};
     }
     const customRange = 'from' in date ? date : undefined;
-    return {[FILTER_KEYS.DATE_RANGE]: getRangeQueryValue(from ?? customRange?.from, to ?? customRange?.to)};
+    return {[DATE_FORM_KEYS[dateFilterKey].range]: getRangeQueryValue(from ?? customRange?.from, to ?? customRange?.to)};
 }
 
 /** Builds the page's filters in the shape a search query is built from. Leaves the workspaces out when none are selected, which reports on all of them. */
@@ -130,7 +135,7 @@ function buildInsightsQueryString(filters: InsightsFilters): SearchQueryString {
     });
 }
 
-/** Builds a chart's query with the page's filters applied. Leaves out expenses dated after `lastDay` (yyyy-MM-dd, today unless given) and before `trackedFrom`, the first day the chart's snapshot has data for, so Search lists what the chart plots. Applies to charts on the expense date only. */
+/** Builds a chart's query with the page's filters applied. Leaves out expenses dated after `lastDay` (yyyy-MM-dd, today unless given) and before `trackedFrom`, the first day the chart's snapshot has data for, so Search lists what the chart plots. The bounds go on the date the chart is filtered by, like the submission date of Violations over time. */
 function applyInsightsFilters(
     chart: InsightsChartSpec,
     filters: InsightsFilters,
@@ -138,11 +143,10 @@ function applyInsightsFilters(
     lastDay = getInsightsLastDay(undefined),
     trackedFrom?: string,
 ): SearchQueryString {
-    const isExpenseDateChart = !chart.dateFilterKey || chart.dateFilterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE;
     const query = buildQueryStringFromFilterFormValues(
         {
             ...buildFilterFormValues(filters, true, chart.dateFilterKey),
-            ...(isExpenseDateChart && buildDataDaysFormValues(filters.date, lastDay, trackedFrom)),
+            ...buildDataDaysFormValues(filters.date, lastDay, trackedFrom, chart.dateFilterKey),
             has: chart.has,
             groupBy: chart.groupBy ?? getQueryGroupBy(filters),
             view: chart.view,
