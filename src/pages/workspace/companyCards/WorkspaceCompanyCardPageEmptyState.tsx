@@ -124,7 +124,8 @@ function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, c
                 illustrationStyle={styles.getEmptyStateCompanyCardsIllustration(shouldUseNarrowLayout)}
                 illustrationContainerStyle={styles.getEmptyStateCompanyCardsIllustrationContainer(shouldUseNarrowLayout)}
                 titleStyles={styles.textHeadlineH1}
-                isButtonDisabled={workspaceAccountID === CONST.DEFAULT_NUMBER_ID}
+                // Without a workspace account, the button can still open the feed selector to link a feed from another workspace
+                isButtonDisabled={workspaceAccountID === CONST.DEFAULT_NUMBER_ID && otherFeeds.length === 0}
             >
                 {illustrations.CreditCardsNew !== null && (
                     <FeatureList.Item icon={illustrations.CreditCardsNew}>{translate('workspace.moreFeatures.companyCards.feed.features.support')}</FeatureList.Item>

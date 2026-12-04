@@ -152,11 +152,9 @@ function WorkspaceCompanyCardsTable({
 
     const hasNoAssignedCard = Object.keys(assignedCards ?? {}).length === 0;
 
-    // Keep settled page failures actionable even before the workspace account ID resolves. A workspace whose account ID
-    // resolved to 0 can't show feeds, since Onyx discards collection writes for member ID '0', so it keeps the error even
-    // after a page request succeeds. Hide it during requests so retries can load.
-    const hasNoWorkspaceAccount = domainOrWorkspaceAccountID === CONST.DEFAULT_NUMBER_ID && isPolicyLoaded;
-    const shouldShowWorkspaceFeedsLoadError = !isOffline && !isPageRequestLoading && (hasPageLoadError || hasNoWorkspaceAccount);
+    // Keep settled page failures actionable even before the workspace account ID resolves. Hide it during requests so retries can load.
+    // An account ID of 0 is not a failure: a domain-based workspace whose feeds aren't linked yet has none, and must reach the empty state to link one.
+    const shouldShowWorkspaceFeedsLoadError = !isOffline && !isPageRequestLoading && hasPageLoadError;
     const workspaceCardFeedsErrors = shouldShowWorkspaceFeedsLoadError
         ? {
               [CONST.COMPANY_CARDS.WORKSPACE_FEEDS_LOAD_ERROR]: translate('workspace.companyCards.error.workspaceFeedsCouldNotBeLoadedMessage'),

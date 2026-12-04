@@ -16,6 +16,7 @@ let mockIsUserValidated = false;
 let mockIsActingAsDelegate = false;
 let mockIsDelegateAccessRestricted = false;
 let mockOtherFeeds: Array<{value: string}> = [];
+let mockPolicyAccountID = 123;
 let mockCapturedOnResume: ((payload?: () => void) => void) | undefined;
 const mockVerifyAccountAndResume = jest.fn<void, [payload?: () => void]>();
 const mockShowDelegateNoAccessModal = jest.fn();
@@ -34,13 +35,14 @@ jest.mock('@components/DelegateNoAccessModalProvider', () => ({
 }));
 
 jest.mock('@components/FeatureList', () => {
-    const {Pressable} = jest.requireActual<{Pressable: React.ComponentType<{testID: string; accessibilityRole: 'button'; onPress: () => void}>}>('react-native');
-    function FeatureList({onCtaPress}: {onCtaPress: () => void}) {
+    const {Pressable} = jest.requireActual<{Pressable: React.ComponentType<{testID: string; accessibilityRole: 'button'; onPress: () => void; disabled?: boolean}>}>('react-native');
+    function FeatureList({onCtaPress, isButtonDisabled}: {onCtaPress: () => void; isButtonDisabled?: boolean}) {
         return (
             <Pressable
                 testID="addCardsCta"
                 accessibilityRole="button"
                 onPress={onCtaPress}
+                disabled={isButtonDisabled}
             />
         );
     }
@@ -70,7 +72,7 @@ jest.mock('@hooks/useOtherFeedsForFeedSelector', () => ({
 
 jest.mock('@hooks/usePolicy', () => ({
     __esModule: true,
-    default: () => ({id: POLICY_ID, policyAccountID: 123, outputCurrency: 'USD'}),
+    default: () => ({id: POLICY_ID, policyAccountID: mockPolicyAccountID, outputCurrency: 'USD'}),
 }));
 
 jest.mock('@hooks/usePolicyFeatureWriteAccess', () => ({
@@ -115,7 +117,33 @@ describe('WorkspaceCompanyCardPageEmptyState', () => {
         mockIsActingAsDelegate = false;
         mockIsDelegateAccessRestricted = false;
         mockOtherFeeds = [];
+        mockPolicyAccountID = 123;
         mockCapturedOnResume = undefined;
+    });
+
+    it('lets a workspace without a workspace account open the feed selector when a feed from another workspace can be linked', () => {
+        // Given a validated user on a workspace with no workspace account, whose domain has a feed not yet linked to it
+        mockIsUserValidated = true;
+        mockPolicyAccountID = 0;
+        mockOtherFeeds = [{value: 'feed1'}];
+        renderEmptyState();
+
+        // When they press Add cards
+        pressAddCards();
+
+        // Then the feed selector opens, because linking a feed there doesn't need a workspace account
+        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_COMPANY_CARDS_SELECT_FEED.getRoute(POLICY_ID));
+    });
+
+    it('keeps Add cards disabled for a workspace without a workspace account and nothing to link', () => {
+        // Given a workspace with no workspace account and no feed from another workspace
+        mockPolicyAccountID = 0;
+
+        // When the empty state renders
+        renderEmptyState();
+
+        // Then Add cards is disabled, because adding a new feed needs a workspace account
+        expect(screen.getByTestId('addCardsCta')).toBeDisabled();
     });
 
     it('navigates a validated user with feeds from other workspaces straight to the feed selector', () => {
