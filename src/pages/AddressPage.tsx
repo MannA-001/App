@@ -4,6 +4,7 @@ import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import ScreenWrapper from '@components/ScreenWrapper';
 
+import useGeographicalStateAndCountryFromRoute from '@hooks/useGeographicalStateAndCountryFromRoute';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -21,7 +22,7 @@ import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
 type AddressPageProps = ForwardedFSClassProps & {
@@ -50,48 +51,41 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
     const [street1, legacyStreet2] = street ? street.split('\n') : [undefined, undefined];
     // nullish coalescing cannot be used if explicit line 2 can be an empty string
     const street2 = address?.street2 || legacyStreet2;
-    const [currentCountry, setCurrentCountry] = useState(address?.country ?? defaultCountry);
-    const [state, setState] = useState(address?.state);
-    const [city, setCity] = useState(address?.city);
-    const [zipcode, setZipcode] = useState(address?.zip);
+    // Only the fields changed on this page (by the user or the URL) are kept, so saved data that loads later never overwrites them
+    const [edits, setEdits] = useState<Pick<Address, 'country' | 'state' | 'city' | 'zip'> | undefined>();
+    const currentCountry = edits ? edits.country : (address?.country ?? defaultCountry);
+    const state = edits ? edits.state : address?.state;
+    const city = edits ? edits.city : address?.city;
+    const zipcode = edits ? edits.zip : address?.zip;
 
-    useEffect(() => {
-        if (!address) {
-            return;
-        }
-        setState(address.state);
-        setCurrentCountry(address.country);
-        setCity(address.city);
-        setZipcode(address.zip);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [address?.state, address?.country, address?.city, address?.zip]);
+    // A US state in the URL implies the US, so the state selector that applies it is shown even when the saved country is elsewhere
+    const {state: stateFromUrl, country: countryFromUrl} = useGeographicalStateAndCountryFromRoute();
+    if (stateFromUrl && !countryFromUrl && currentCountry !== CONST.COUNTRY.US) {
+        setEdits({country: CONST.COUNTRY.US, state: '', city: '', zip: ''});
+    }
 
     const handleAddressChange = (value: unknown, key: unknown) => {
         const addressPart = value as string;
         const addressPartKey = key as keyof Address;
+        const current = {country: currentCountry, state, city, zip: zipcode};
 
-        if (addressPartKey !== INPUT_IDS.COUNTRY && addressPartKey !== INPUT_IDS.STATE && addressPartKey !== INPUT_IDS.CITY && addressPartKey !== INPUT_IDS.ZIP_POST_CODE) {
-            return;
-        }
-        if (addressPartKey === INPUT_IDS.COUNTRY && addressPart !== currentCountry) {
-            setCurrentCountry(getCountryCode(addressPart) ?? '');
-            setState('');
-            setCity('');
-            setZipcode('');
+        if (addressPartKey === INPUT_IDS.COUNTRY) {
+            if (addressPart !== currentCountry) {
+                setEdits({country: getCountryCode(addressPart) ?? '', state: '', city: '', zip: ''});
+            }
             return;
         }
         if (addressPartKey === INPUT_IDS.STATE) {
-            setState(addressPart);
-            setCity('');
-            setZipcode('');
+            setEdits({...current, state: addressPart, city: '', zip: ''});
             return;
         }
         if (addressPartKey === INPUT_IDS.CITY) {
-            setCity(addressPart);
-            setZipcode('');
+            setEdits({...current, city: addressPart, zip: ''});
             return;
         }
-        setZipcode(addressPart);
+        if (addressPartKey === INPUT_IDS.ZIP_POST_CODE) {
+            setEdits({...current, zip: addressPart});
+        }
     };
 
     return (
