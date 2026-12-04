@@ -503,7 +503,7 @@ const CONST = {
         MIN_SIZE: 240,
 
         // Allowed extensions for receipts
-        ALLOWED_RECEIPT_EXTENSIONS: ['heif', 'heic', 'jpg', 'jpeg', 'gif', 'png', 'pdf', 'htm', 'html', 'text', 'rtf', 'doc', 'tif', 'tiff', 'msword', 'zip', 'xml', 'message', 'webp'],
+        ALLOWED_RECEIPT_EXTENSIONS: ['heif', 'heic', 'jpg', 'jpeg', 'gif', 'png', 'pdf', 'htm', 'html', 'text', 'rtf', 'doc', 'tif', 'tiff', 'msword', 'xml', 'message', 'webp'],
 
         MAX_FILE_LIMIT: 30,
     },
@@ -3850,7 +3850,6 @@ const CONST = {
         PDF: 'application/pdf',
         OFFICE: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         MSWORD: 'application/msword',
-        ZIP: 'application/zip',
         RFC822: 'message/rfc822',
         HEIC: 'image/heic',
         HEIF: 'image/heif',

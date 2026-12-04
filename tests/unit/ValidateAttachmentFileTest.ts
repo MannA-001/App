@@ -112,6 +112,31 @@ describe('validateAttachmentFile', () => {
             expect(error.error).toEqual(CONST.FILE_VALIDATION_ERRORS.WRONG_FILE_TYPE);
         });
 
+        it.each(['archive.zip', 'ARCHIVE.ZIP'])('rejects %s as a receipt with WRONG_FILE_TYPE', async (name) => {
+            // Given an ordinary ZIP archive, which the backend rejects as an expense receipt ("Unsupported file type: application/zip")
+            const file = createMockFile(name, CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE - 1);
+
+            // When it is validated as a receipt
+            const error = await validateAttachmentFile(file, undefined, true);
+
+            // Then it is refused locally with the unsupported-file error instead of reaching TrackExpense
+            if (error.isValid) {
+                throw new Error('validateAttachmentFile should return an invalid result');
+            }
+            expect(error.error).toEqual(CONST.FILE_VALIDATION_ERRORS.WRONG_FILE_TYPE);
+        });
+
+        it('still accepts a ZIP chat attachment', async () => {
+            // Given a ZIP archive, which is a supported chat attachment
+            const file = createMockFile('archive.zip', CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE - 1);
+
+            // When it is validated outside the receipt flow
+            const error = await validateAttachmentFile(file, undefined, false);
+
+            // Then it stays valid, so only receipts lose ZIP support
+            expect(error.isValid).toBe(true);
+        });
+
         it('returns valid result when not validating receipts, even for invalid receipt extension', async () => {
             const file = createMockFile('file.exe', CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE - 1);
             const error = await validateAttachmentFile(file, undefined, false);

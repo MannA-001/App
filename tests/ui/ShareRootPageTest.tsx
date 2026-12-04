@@ -151,6 +151,20 @@ describe('ShareRootPage', () => {
         expect(Alert.alert).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ['a PDF', SHARED_PDF, CONST.TAB.SHARE.SUBMIT],
+        ['a ZIP archive', {...SHARED_PDF, id: 'archive.zip', content: 'file:///shared/archive.zip', mimeType: 'application/zip'}, undefined],
+    ])('offers Submit for %s only when it is a supported receipt', async (_, sharedFile, expectedTab) => {
+        // Given the native handler returns a shared file
+        jest.mocked(ShareActionHandler.processFiles).mockResolvedValue([sharedFile]);
+
+        // When the Share screen opens
+        await renderShareRootPage();
+
+        // Then the Submit tab is opened only for receipt formats, since the backend rejects a ZIP receipt ("Unsupported file type: application/zip")
+        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.SELECTED_TAB}${CONST.TAB.SHARE.NAVIGATOR_ID}`)).toBe(expectedTab);
+    });
+
     it('shows that the attachment was not found when nothing was shared', async () => {
         // Given the Share screen opened without anything saved by the share extension or share intent
         jest.mocked(ShareActionHandler.processFiles).mockResolvedValue([]);
