@@ -116,7 +116,7 @@ describe('useCardFeeds', () => {
             });
         });
 
-        it('does not use the fallback when workspaceAccountID is non-zero', async () => {
+        it('does not return an unlinked domain feed when the workspace has its own workspace account', async () => {
             const policyAccountID = 99999999;
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {policyAccountID});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainID}`, {

@@ -14,7 +14,7 @@ import useWorkspaceAccountID from './useWorkspaceAccountID';
  *
  * This hook:
  * - Gets all available feeds (ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER) from Onyx.
- * - Extracts and compiles card feeds data including only feeds where the `preferredPolicy` matches the `policyID`.
+ * - Extracts and compiles card feeds data including only feeds linked to the `policyID` (via `linkedPolicyIDs`, else `preferredPolicy`) or owned by its workspace account.
  *
  * @param policyID - The workspace policyID to filter and construct card feeds for.
  * @returns -
