@@ -29,15 +29,16 @@ describe('useCardFeeds', () => {
         await waitForBatchedUpdates();
     });
 
-    describe('effectiveWorkspaceAccountID fallback for domain-based card accounts', () => {
-        it('returns feeds from the linked domain when workspaceAccountID is 0 and a feed has preferredPolicy matching the policy', async () => {
+    describe('domain-based card accounts when the workspace has no workspace account', () => {
+        it('does not return an unlinked sibling feed when workspaceAccountID is 0 and another feed on its domain has preferredPolicy matching the policy', async () => {
+            // Given a workspace with no workspace account, and a domain whose old feed points at the workspace through preferredPolicy
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {policyAccountID: 0});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainID}`, {
                 settings: {
                     companyCards: {
                         // Old-style feed linking the domain to this policy — no cards, will be filtered by the gray zone rule
                         [oldStyleFeed]: {preferredPolicy: policyID, liabilityType: 'corporate'},
-                        // Active OAuth feed with no preferredPolicy — should appear because domainID matches effectiveWorkspaceAccountID
+                        // Active OAuth feed that is not linked to the policy, so the backend would reject assigning its cards here
                         [oauthFeed]: {preferredPolicy: '', liabilityType: 'corporate'},
                     },
                     oAuthAccountDetails: {
@@ -53,12 +54,40 @@ describe('useCardFeeds', () => {
             const {result} = renderHook(() => useCardFeeds(policyID));
             await waitForBatchedUpdates();
 
-            await waitFor(() => {
-                const [workspaceFeeds] = result.current;
-                const feedKeys = Object.keys(workspaceFeeds ?? {});
-                expect(feedKeys.some((key) => key.includes(oauthFeed))).toBe(true);
-                expect(Object.values(workspaceFeeds ?? {}).every((feed) => feed.domainID === domainID)).toBe(true);
+            // When the feeds have loaded
+            await waitFor(() => expect(result.current[1].status).toBe('loaded'));
+
+            // Then the unlinked feed is left for "From other workspaces", where it can be linked before assigning cards
+            expect(Object.keys(result.current[0] ?? {}).some((key) => key.includes(oauthFeed))).toBe(false);
+        });
+
+        it('does not return an unlinked sibling feed just because another feed on its domain is linked to the policy', async () => {
+            // Given a workspace with no workspace account, and a domain with one feed linked to it and one unlinked feed, both with cards
+            const linkedFeed = CONST.COMPANY_CARD.FEED_BANK_NAME.VISA;
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {policyAccountID: 0});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainID}`, {
+                settings: {
+                    companyCards: {
+                        [linkedFeed]: {preferredPolicy: '', linkedPolicyIDs: [policyID], liabilityType: 'corporate'},
+                        [oauthFeed]: {preferredPolicy: '', liabilityType: 'corporate'},
+                    },
+                    oAuthAccountDetails: {
+                        [oauthFeed]: {credentials: 'xxxx', expiration: 9999999999, accountList: ['Card 1']},
+                    },
+                },
             });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${domainID}_${linkedFeed}`, {'456': {cardID: 456, cardName: 'Card 2'}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${domainID}_${oauthFeed}`, {'123': {cardID: 123, cardName: 'Card 1'}});
+            await waitForBatchedUpdates();
+
+            // When the workspace's feeds are read
+            const {result} = renderHook(() => useCardFeeds(policyID));
+            await waitForBatchedUpdates();
+
+            // Then only the linked feed belongs to the workspace, because the backend rejects card assignment from an unlinked feed;
+            // the unlinked one must stay out so it can be linked from "From other workspaces"
+            await waitFor(() => expect(result.current[0]).toHaveProperty([getCardFeedWithDomainID(linkedFeed, domainID)]));
+            expect(result.current[0]).not.toHaveProperty([getCardFeedWithDomainID(oauthFeed, domainID)]);
         });
 
         it('returns no feeds when workspaceAccountID is 0 and no domain has a feed linked to the policy', async () => {
