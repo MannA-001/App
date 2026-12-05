@@ -15,6 +15,7 @@ import type {Policy} from '@src/types/onyx';
 import type * as NativeNavigation from '@react-navigation/native';
 import type {ScrollViewProps, View as NativeView} from 'react-native';
 
+import {PortalProvider} from '@gorhom/portal';
 import React, {Profiler} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -67,16 +68,19 @@ async function selectWorkspaces(policyIDs: string[]) {
 /** Renders Compliance, the dashboard whose upsell depends on the workspaces' plans, and counts its commits. */
 function renderDashboard() {
     const onRender = jest.fn();
+    // The dashboard portals the tooltip clip probe, and the app root provides the portal host
     render(
-        <Profiler
-            id="InsightsDashboard"
-            onRender={onRender}
-        >
-            <InsightsDashboard
-                dashboardID={COMPLIANCE}
-                accessibleDashboards={[COMPLIANCE]}
-            />
-        </Profiler>,
+        <PortalProvider>
+            <Profiler
+                id="InsightsDashboard"
+                onRender={onRender}
+            >
+                <InsightsDashboard
+                    dashboardID={COMPLIANCE}
+                    accessibleDashboards={[COMPLIANCE]}
+                />
+            </Profiler>
+        </PortalProvider>,
     );
     return onRender;
 }

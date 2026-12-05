@@ -1,5 +1,6 @@
 import ChartTooltipClipTopContext from '@components/Charts/context/ChartTooltipClipTopContext';
 import {TOOLTIP_BAR_GAP} from '@components/Charts/hooks';
+import {getTooltipTopUnderToolbar, shouldShowTooltipBelowPoint} from '@components/Charts/utils/chartTooltipClipPlacement';
 import {markChartTouch, pinChartTooltip, unpinChartTooltip} from '@components/Charts/utils/pinnedChartTooltip';
 import FSClassView from '@components/FSClassView';
 import FSClassContext from '@components/FSClassView/FSClassContext';
@@ -67,7 +68,8 @@ function ChartTooltip({label, children, chartWidth, initialTooltipPosition, isVi
     const styles = useThemeStyles();
     const {windowWidth, windowHeight} = useWindowDimensions();
     const {top: safeAreaTop, bottom: safeAreaBottom} = useSafeAreaInsets();
-    const shouldClipAtToolbar = useContext(ChartTooltipClipTopContext) !== undefined;
+    const clipTop = useContext(ChartTooltipClipTopContext);
+    const shouldClipAtToolbar = clipTop !== undefined;
 
     /** Shared value to store the measured width of the tooltip container */
     const tooltipMeasuredWidth = useSharedValue(0);
@@ -136,6 +138,30 @@ function ChartTooltip({label, children, chartWidth, initialTooltipPosition, isVi
         dismissOnWindowResize();
     }, [windowWidth, windowHeight]);
 
+    /** The toolbar's bottom edge, read when a point is hovered but not tracked, so a header sliding during a scroll doesn't flip the tooltip */
+    const clipTopValue = useSharedValue(clipTop);
+    useEffect(() => {
+        clipTopValue.set(clipTop);
+    }, [clipTop, clipTopValue]);
+
+    /** Whether the tooltip shows below its point under a toolbar, decided when a point is hovered and kept while the chart scrolls */
+    const isBelowPoint = useSharedValue(false);
+
+    // A tooltip that would start under the toolbar flips below its point, while one whose point scrolls up keeps its side and slides under the toolbar
+    useAnimatedReaction(
+        () => ({pointY: initialTooltipPosition.get().y, height: tooltipMeasuredHeight.get(), isMeasured: isOriginMeasured.get()}),
+        (current, previous) => {
+            const edge = clipTopValue.get();
+            if (edge === undefined || !current.isMeasured) {
+                return;
+            }
+            if (previous?.isMeasured && previous.pointY === current.pointY && previous.height === current.height) {
+                return;
+            }
+            isBelowPoint.set(shouldShowTooltipBelowPoint(origin.get().y + current.pointY - current.height, edge));
+        },
+    );
+
     const handleOriginChange = (x: number, y: number) => {
         const previousOrigin = origin.get();
         const wasOriginMeasured = isOriginMeasured.get();
@@ -170,9 +196,9 @@ function ChartTooltip({label, children, chartWidth, initialTooltipPosition, isVi
         const maxBottom = windowHeight - safeAreaBottom;
         const topAbove = originY + y - height;
         const shiftedLeft = left + PopoverWithMeasuredContentUtils.computeHorizontalShift(left, width, windowWidth);
-        // Flipping the tooltip at the top of the window would bring it back out from behind the toolbar.
+        // Flipping the tooltip at the top of the window would bring it back out from behind the toolbar, so its side is only picked on hover.
         const top = shouldClipAtToolbar
-            ? Math.min(maxBottom - height, topAbove)
+            ? getTooltipTopUnderToolbar(topAbove, height, isBelowPoint.get(), maxBottom)
             : Math.max(
                   minTop,
                   Math.min(maxBottom - height, topAbove + PopoverWithMeasuredContentUtils.computeVerticalShift(topAbove - minTop, height, maxBottom - minTop, 2 * TOOLTIP_BAR_GAP, true)),

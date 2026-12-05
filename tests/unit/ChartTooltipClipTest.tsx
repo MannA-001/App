@@ -1,5 +1,5 @@
-import ChartTooltipClipBoundary from '@components/Charts/components/ChartTooltipClipBoundary/index.tsx';
-import ChartTooltipPortal from '@components/Charts/components/ChartTooltipPortal/index.tsx';
+import type * as WebChartTooltipClipBoundaryModule from '@components/Charts/components/ChartTooltipClipBoundary/index';
+import type * as WebChartTooltipPortalModule from '@components/Charts/components/ChartTooltipPortal/index';
 import ChartTooltipClipTopContext from '@components/Charts/context/ChartTooltipClipTopContext';
 
 import type {Root} from 'react-dom/client';
@@ -9,6 +9,10 @@ import {flushSync} from 'react-dom';
 import {createRoot} from 'react-dom/client';
 
 import createSharedValueMock from '../utils/createSharedValueMock';
+
+// The jest preset resolves the native files, while these tests cover the web portal and boundary
+const ChartTooltipClipBoundary = jest.requireActual<typeof WebChartTooltipClipBoundaryModule>('@components/Charts/components/ChartTooltipClipBoundary/index.tsx').default;
+const ChartTooltipPortal = jest.requireActual<typeof WebChartTooltipPortalModule>('@components/Charts/components/ChartTooltipPortal/index.tsx').default;
 
 // The real observer reads window bounds from the DOM. The mock reports a fixed edge, so the test controls where the content area starts.
 const mockBoundsTop = 80;

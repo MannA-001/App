@@ -26,6 +26,7 @@ import type * as NativeNavigation from '@react-navigation/native';
 import type {ScrollViewProps, View as NativeView} from 'react-native';
 import type {OnyxKey} from 'react-native-onyx';
 
+import {PortalProvider} from '@gorhom/portal';
 import React from 'react';
 
 import createMock from '../utils/createMock';
@@ -69,11 +70,14 @@ jest.mock('@pages/Insights/useInsightsExport', () => () => ({}));
 const DASHBOARDS = [CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.COMPLIANCE];
 
 function getDashboard() {
+    // The dashboard portals the tooltip clip probe, and the app root provides the portal host
     return (
-        <InsightsDashboard
-            dashboardID={CONST.INSIGHTS.DASHBOARD.SPEND}
-            accessibleDashboards={DASHBOARDS}
-        />
+        <PortalProvider>
+            <InsightsDashboard
+                dashboardID={CONST.INSIGHTS.DASHBOARD.SPEND}
+                accessibleDashboards={DASHBOARDS}
+            />
+        </PortalProvider>
     );
 }
 

@@ -4,28 +4,16 @@ import ChartTooltipClipTopContext from '@components/Charts/context/ChartTooltipC
 import {BoundsObserver} from '@react-ng/bounds-observer';
 import React, {useState} from 'react';
 import {StyleSheet, View} from 'react-native';
-import {useAnimatedReaction} from 'react-native-reanimated';
-import {scheduleOnRN} from 'react-native-worklets';
 
 import type ChartTooltipClipBoundaryProps from './types';
 
+import useHeaderShift from './useHeaderShift';
+
 function ChartTooltipClipBoundary({children, enabled, topInset = 0, topInsetShift, style}: ChartTooltipClipBoundaryProps) {
     const [areaTop, setAreaTop] = useState<number>();
-    // Starts from where the header is now, since it may already have slid away when the chart mounts
-    const [shift, setShift] = useState(() => topInsetShift?.get() ?? 0);
+    const shift = useHeaderShift(topInsetShift);
 
     const updateClipTop = ({y}: {y: number}) => setAreaTop(y);
-
-    // Only this boundary and the tooltips under it re-render while the header slides, not the page around them.
-    useAnimatedReaction(
-        () => topInsetShift?.get() ?? 0,
-        (current, previous) => {
-            if (current === previous) {
-                return;
-            }
-            scheduleOnRN(setShift, current);
-        },
-    );
 
     const clipTop = areaTop === undefined ? undefined : areaTop + topInset + shift;
 
