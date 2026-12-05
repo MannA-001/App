@@ -1,6 +1,6 @@
 import ChartTooltipClipTopContext from '@components/Charts/context/ChartTooltipClipTopContext';
 import {TOOLTIP_BAR_GAP} from '@components/Charts/hooks';
-import {getTooltipTopUnderToolbar, shouldShowTooltipBelowPoint} from '@components/Charts/utils/chartTooltipClipPlacement';
+import {getTooltipTopUnderToolbar, shouldPickTooltipSide, shouldShowTooltipBelowPoint} from '@components/Charts/utils/chartTooltipClipPlacement';
 import {markChartTouch, pinChartTooltip, unpinChartTooltip} from '@components/Charts/utils/pinnedChartTooltip';
 import FSClassView from '@components/FSClassView';
 import FSClassContext from '@components/FSClassView/FSClassContext';
@@ -149,13 +149,14 @@ function ChartTooltip({label, children, chartWidth, initialTooltipPosition, isVi
 
     // A tooltip that would start under the toolbar flips below its point, while one whose point scrolls up keeps its side and slides under the toolbar
     useAnimatedReaction(
-        () => ({pointY: initialTooltipPosition.get().y, height: tooltipMeasuredHeight.get(), isMeasured: isOriginMeasured.get()}),
+        () => ({
+            pointY: initialTooltipPosition.get().y,
+            height: tooltipMeasuredHeight.get(),
+            isShown: (isVisible?.get() ?? true) && isOriginMeasured.get(),
+        }),
         (current, previous) => {
             const edge = clipTopValue.get();
-            if (edge === undefined || !current.isMeasured) {
-                return;
-            }
-            if (previous?.isMeasured && previous.pointY === current.pointY && previous.height === current.height) {
+            if (edge === undefined || !shouldPickTooltipSide(current, previous)) {
                 return;
             }
             isBelowPoint.set(shouldShowTooltipBelowPoint(origin.get().y + current.pointY - current.height, edge));

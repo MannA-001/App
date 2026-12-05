@@ -1,5 +1,5 @@
 import {TOOLTIP_BAR_GAP} from '@components/Charts/hooks';
-import {getTooltipTopUnderToolbar, shouldShowTooltipBelowPoint} from '@components/Charts/utils/chartTooltipClipPlacement';
+import {getTooltipTopUnderToolbar, shouldPickTooltipSide, shouldShowTooltipBelowPoint} from '@components/Charts/utils/chartTooltipClipPlacement';
 
 const TOOLBAR_BOTTOM = 120;
 const HEIGHT = 40;
@@ -37,5 +37,33 @@ describe('chartTooltipClipPlacement', () => {
 
         // Then it is kept inside the window's bottom edge
         expect(top).toBe(WINDOW_BOTTOM - HEIGHT);
+    });
+
+    describe('shouldPickTooltipSide', () => {
+        const shown = {pointY: 200, height: HEIGHT, isShown: true};
+
+        it('keeps the side while the chart scrolls, so the tooltip slides under the toolbar instead of jumping below its point', () => {
+            // Given a tooltip already shown for a point
+            // When the chart scrolls, which moves the chart but not the point inside it
+            // Then the side is not picked again
+            expect(shouldPickTooltipSide(shown, shown)).toBe(false);
+        });
+
+        it('picks the side again when the tooltip opens, even for the point hovered last time', () => {
+            // Given the same point was hovered before the chart scrolled, and the tooltip was hidden in between
+            // When it is hovered again and the tooltip opens
+            // Then the side is picked again from where the point is now
+            expect(shouldPickTooltipSide(shown, {...shown, isShown: false})).toBe(true);
+            expect(shouldPickTooltipSide(shown, null)).toBe(true);
+        });
+
+        it('picks the side again for a different point or content, and never while hidden', () => {
+            // Given a shown tooltip
+            // When another point is hovered, or the content changes height
+            // Then the side is picked again, but not while the tooltip is hidden
+            expect(shouldPickTooltipSide({...shown, pointY: 260}, shown)).toBe(true);
+            expect(shouldPickTooltipSide({...shown, height: HEIGHT + 20}, shown)).toBe(true);
+            expect(shouldPickTooltipSide({...shown, isShown: false}, shown)).toBe(false);
+        });
     });
 });

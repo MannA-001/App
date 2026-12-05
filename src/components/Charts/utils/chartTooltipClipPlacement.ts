@@ -14,4 +14,19 @@ function getTooltipTopUnderToolbar(topAbove: number, height: number, isBelowPoin
     return Math.min(maxBottom - height, isBelowPoint ? topAbove + height + 2 * TOOLTIP_BAR_GAP : topAbove);
 }
 
-export {getTooltipTopUnderToolbar, shouldShowTooltipBelowPoint};
+type TooltipSideInputs = {pointY: number; height: number; isShown: boolean};
+
+/**
+ * Whether the tooltip's side is picked again: when it opens, or a different point or content is hovered.
+ * A scroll only moves the chart, so the side is kept and the tooltip slides under the toolbar instead of jumping below its point.
+ */
+function shouldPickTooltipSide(current: TooltipSideInputs, previous: TooltipSideInputs | null): boolean {
+    'worklet';
+
+    if (!current.isShown) {
+        return false;
+    }
+    return !previous?.isShown || previous.pointY !== current.pointY || previous.height !== current.height;
+}
+
+export {getTooltipTopUnderToolbar, shouldPickTooltipSide, shouldShowTooltipBelowPoint};
