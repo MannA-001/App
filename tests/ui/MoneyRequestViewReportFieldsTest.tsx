@@ -471,6 +471,21 @@ describe('MoneyRequestViewReportFields', () => {
         expect(screen.getByLabelText('Field1')).not.toHaveProp('caretHidden', true);
     });
 
+    it('hides the text cursor on a text field the user can no longer edit', async () => {
+        // Given a plain member, not a workspace admin, whose report has been approved. Admins can still edit an
+        // approved report, so the member is the one who gets a locked field
+        // When the member opens the report with an empty text field on it
+        await renderReportFields(0, [buildEmptyField()], [], {
+            policy: {role: CONST.POLICY.ROLE.USER},
+            report: {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+        });
+
+        // Then the field is read-only, and it also hides the cursor. A read-only input can still be focused, and the
+        // browser draws a cursor in it on focus, which would invite the member to type into a field they cannot change
+        expect(screen.getByLabelText('EmptyField')).toHaveProp('readOnly', true);
+        expect(screen.getByLabelText('EmptyField')).toHaveProp('caretHidden', true);
+    });
+
     it('renders and selects a list option when disabledOptions is missing', async () => {
         // Given a report field whose payload omits disabled flags
         const {disabledOptions, ...listField} = buildListField();

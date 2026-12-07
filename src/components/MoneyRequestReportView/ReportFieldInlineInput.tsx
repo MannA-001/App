@@ -292,6 +292,9 @@ function ReportFieldInlineInput({reportField, fieldKey, value, isDisabled, error
             value={isReadOnly ? value : draftValue}
             errorText={validationError || errorText}
             disabled={isReadOnly}
+            // `disabled` only makes the input read-only, so it can still be focused, and the browser draws a caret in a
+            // focused read-only input. Hiding it keeps the field from looking like the user can type into it.
+            caretHidden={isReadOnly}
             onChangeText={setDraftValue}
             onBlur={saveDraftValue}
             // Enter only blurs the input and leaves the save to `onBlur`. On iOS and Android, submitting also blurs
