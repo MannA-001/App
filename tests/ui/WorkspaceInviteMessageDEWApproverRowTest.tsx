@@ -208,6 +208,32 @@ describe('WorkspaceInviteMessageComponent - Approver row on Dynamic External Wor
         expect(queryApproverRow()).not.toBeOnTheScreen();
     });
 
+    it('hides the Approver row and sends no approver when TriNet is in basic mode with a final approver who is not the owner', async () => {
+        // Given a Control workspace connected to TriNet in basic mode, where the final approver isn't the owner and the
+        // owner still submits to themselves, so the employee list describes a second workflow that TriNet never runs
+        await renderPage(
+            buildPolicy({
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                employeeList: {
+                    [ADMIN_EMAIL]: {email: ADMIN_EMAIL, submitsTo: ADMIN_EMAIL, role: CONST.POLICY.ROLE.ADMIN},
+                    [SUBMITTER_EMAIL]: {email: SUBMITTER_EMAIL, submitsTo: APPROVER_EMAIL, role: CONST.POLICY.ROLE.USER},
+                    [APPROVER_EMAIL]: {email: APPROVER_EMAIL, submitsTo: APPROVER_EMAIL, role: CONST.POLICY.ROLE.USER},
+                },
+                connections: {zenefits: {config: {approvalMode: CONST.ZENEFITS.APPROVAL_MODE.BASIC, finalApprover: APPROVER_EMAIL, isConfigured: true}}},
+            }),
+        );
+
+        // Then the Approver row stays hidden, because TriNet picks every approver itself
+        expect(queryApproverRow()).not.toBeOnTheScreen();
+
+        // When the admin sends the invite
+        await pressInvite();
+
+        // Then no approver is forwarded, so the invite cannot set a submitsTo that TriNet ignores
+        expect(addMembersToWorkspaceMock).toHaveBeenCalledTimes(1);
+        expect(addMembersToWorkspaceMock.mock.lastCall?.[8]?.approverEmail).toBeUndefined();
+    });
+
     it('keeps the Approver row hidden on a DEW workspace that is not on the Control plan', async () => {
         // Given a Collect (Team) workspace that still has a Dynamic External Workflow approval mode
         await renderPage(buildPolicy({type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL}));

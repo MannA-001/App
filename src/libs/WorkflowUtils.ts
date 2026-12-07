@@ -812,9 +812,10 @@ function convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, fir
  */
 function getEnforcedApprovalWorkflows(approvalWorkflows: ApprovalWorkflow[], policy: OnyxEntry<Policy>, shouldUseRules: boolean): ApprovalWorkflow[] {
     // An HR provider in basic mode sends everyone to its final approver and its syncs delete the approval workflow rules, so
-    // only the default workflow runs, whatever `policy.approvalMode` says and even when the rules builder is in use.
+    // only the default workflow runs, whatever `policy.approvalMode` says and even when the rules builder is in use. The
+    // final approver is the last step, so an approver they still forward to from an earlier custom setup is dropped too.
     if (isHRBasicMode(policy)) {
-        return approvalWorkflows.filter((workflow) => workflow.isDefault);
+        return approvalWorkflows.filter((workflow) => workflow.isDefault).map((workflow) => ({...workflow, approvers: workflow.approvers.slice(0, 1)}));
     }
 
     if (shouldUseRules || policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.ADVANCED || policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL || isHRAdvancedMode(policy)) {

@@ -3917,6 +3917,36 @@ describe('WorkflowUtils', () => {
             expect(getEnforcedApprovalWorkflows(workflows, policy, true)).toEqual([defaultWorkflow]);
         });
 
+        it.each([
+            ['the rules builder', true],
+            ['the employee list builder', false],
+        ])('ends the only enforced workflow with the HR final approver in basic mode, built by %s', (_, shouldUseRules) => {
+            // Given TriNet in basic mode with a final approver who isn't the owner, members still submitting to the owner,
+            // and the final approver still forwarding to the owner from an earlier custom setup
+            const owner = 'owner@test.com';
+            const finalApprover = 'final@test.com';
+            const policy = createMock<Policy>({
+                owner,
+                approver: owner,
+                type: CONST.POLICY.TYPE.CORPORATE,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                employeeList: {
+                    [owner]: {email: owner, role: CONST.POLICY.ROLE.ADMIN, submitsTo: owner},
+                    [finalApprover]: {email: finalApprover, role: CONST.POLICY.ROLE.USER, submitsTo: owner, forwardsTo: owner},
+                },
+                connections: {[CONST.POLICY.CONNECTIONS.NAME.ZENEFITS]: {config: {approvalMode: CONST.ZENEFITS.APPROVAL_MODE.BASIC, finalApprover}}},
+            });
+
+            // When the workflows are built from the workspace and narrowed to the enforced ones
+            const {approvalWorkflows} = shouldUseRules
+                ? convertApprovalWorkflowRulesToWorkflows({policy, personalDetails: {}, localeCompare, rules: {}})
+                : convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails: {}, localeCompare});
+            const enforcedApprovalWorkflows = getEnforcedApprovalWorkflows(approvalWorkflows, policy, shouldUseRules);
+
+            // Then a single workflow is left and the final approver is its last step, as basic approval promises
+            expect(enforcedApprovalWorkflows.map((workflow) => workflow.approvers.map((approver) => approver.email))).toEqual([[finalApprover]]);
+        });
+
         it('enforces only the default workflow when the policy has not loaded', () => {
             // Given no policy at all, so there is no approval mode to read
             // When the workflows are narrowed to the enforced ones
