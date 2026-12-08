@@ -664,13 +664,11 @@ function MoneyRequestView({
     const distance = getDistanceInMeters(transactionBackup ?? updatedTransaction ?? transaction, unit);
     const currency = transactionCurrency ?? CONST.CURRENCY.USD;
     const hasRequiredCompanyCardViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.COMPANY_CARD_REQUIRED);
-    // A member's copy of a workspace can lack its rates (e.g. one they just moved an expense to). Until they load, show the rate from the expense instead of flagging it.
-    const areDistanceRatesLoaded = !!(distanceOriginalPolicy ?? policy)?.customUnits;
     const isCustomUnitOutOfPolicy =
         transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY) ||
-        (isDistanceRequest && rate === undefined && !isTrackExpense && areDistanceRatesLoaded) ||
+        (isDistanceRequest && rate === undefined && !isTrackExpense) ||
         (isDistanceRequest && isSelectedRateEnabled === false && !isExpenseUnreported);
-    const calculateFromTransactionData = (isTrackExpense || !areDistanceRatesLoaded) && rate === undefined;
+    const calculateFromTransactionData = isTrackExpense && rate === undefined;
     const distanceUnit = calculateFromTransactionData ? transaction?.comment?.customUnit?.distanceUnit : unit;
     const backCalculationQuantity = transaction?.comment?.customUnit?.quantity;
     const distanceRate = calculateFromTransactionData && !!backCalculationQuantity ? (transactionAmount ?? 0) / backCalculationQuantity : rate;

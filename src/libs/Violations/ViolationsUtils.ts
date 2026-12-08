@@ -921,8 +921,7 @@ const ViolationsUtils = {
                     // Unreported expenses are self-DM Track expenses. Keep them clear of this warning.
                     newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE});
                     newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY});
-                } else if (!isDistanceRequestForCustomUnit || policyForCustomUnitRate?.customUnits) {
-                    // A member's copy of a workspace can lack its rates (e.g. one they just moved an expense to), and then the rate can't be judged, so the violations stay as they are
+                } else {
                     newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE});
                     newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY});
                     newTransactionViolations.push({

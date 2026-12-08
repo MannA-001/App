@@ -1521,37 +1521,6 @@ describe('MoneyRequestView edit fields', () => {
         });
     });
 
-    describe('distance rate of a workspace whose rates have not loaded', () => {
-        const movedDistanceTransaction = {
-            iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL,
-            amount: -800,
-            comment: {
-                type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
-                customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, customUnitRateID: 'destinationRate', quantity: 10, distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
-            },
-        };
-
-        it.each([
-            ['have not loaded', undefined, false],
-            ['are loaded without that rate', {unitId: {customUnitID: 'unitId', name: CONST.CUSTOM_UNITS.NAME_DISTANCE, attributes: {unit: 'mi'}, enabled: true, rates: {}}}, true],
-        ])('flags the rate only when the workspace rates %s', async (_, customUnits, shouldShowRateError) => {
-            // Given a member's distance expense that the server moved to a workspace (and repriced to its rate), whose copy on this device may not have its rates yet
-            const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
-            await setupTestData();
-            await act(async () => {
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, movedDistanceTransaction);
-            });
-            await waitForBatchedUpdatesWithAct();
-
-            // When the expense is opened
-            renderMoneyRequestView(threadReport, {customUnits});
-            await waitForBatchedUpdatesWithAct();
-
-            // Then "Rate not valid" shows only when the workspace rates are known and the expense's rate isn't among them
-            expect(!!screen.queryAllByText('violations.customUnitOutOfPolicy').length).toBe(shouldShowRateError);
-        });
-    });
-
     describe('commuter exclusion in the Distance field', () => {
         const selfDMReportID = 'self_dm_mrv_123';
         // `translate` is mocked to return the key, so the commuter description is the plain distance label plus the "Original" key

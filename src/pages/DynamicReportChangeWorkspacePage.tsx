@@ -32,6 +32,7 @@ import useShouldSuppressPromotionalUI from '@hooks/useShouldSuppressPromotionalU
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceList from '@hooks/useWorkspaceList';
 
+import {openDraftWorkspaceRequest} from '@libs/actions/Policy/Policy';
 import {changeReportPolicy, changeReportPolicyAndInviteSubmitter, moveIOUReportToPolicy, moveIOUReportToPolicyAndInviteSubmitter} from '@libs/actions/Report';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -152,6 +153,15 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         });
     };
 
+    // A member's copy of a workspace they haven't opened has no distance rates, so a distance expense moved there can't be priced or show its rate.
+    // Called on row select so the rates are usually here by Save, and again after the move: reads wait for queued writes, so an offline move loads them on reconnect.
+    const loadDistanceRatesIfMissing = (policyID?: string) => {
+        if (!hasDistanceRequest || !policyID || policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]?.customUnits) {
+            return;
+        }
+        openDraftWorkspaceRequest(policyID);
+    };
+
     const selectPolicy = (policyID?: string) => {
         const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`];
         if (!policyID || !policy) {
@@ -182,6 +192,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
             if (!invite?.policyExpenseChatReportID) {
                 moveIOUReportToPolicy(report, policy, reportPreviewAction, getCurrencyDecimals, rules, false, reportTransactions);
             }
+            loadDistanceRatesIfMissing(policyID);
             refreshSearch();
             return;
             // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
@@ -226,6 +237,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
                 rules,
                 delegateAccountID,
             });
+            loadDistanceRatesIfMissing(policyID);
             refreshSearch();
             return;
         }
@@ -251,6 +263,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
             delegateAccountID,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
         });
+        loadDistanceRatesIfMissing(policyID);
         refreshSearch();
     };
 
@@ -316,7 +329,10 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
                         <SelectionList<WorkspaceListItemType>
                             ListItem={UserListItem}
                             data={data}
-                            onSelectRow={(option) => setDraftPolicyID(option.policyID)}
+                            onSelectRow={(option) => {
+                                setDraftPolicyID(option.policyID);
+                                loadDistanceRatesIfMissing(option.policyID);
+                            }}
                             textInputOptions={textInputOptions}
                             confirmButtonOptions={confirmButtonOptions}
                             initiallyFocusedItemKey={initialSelection}
