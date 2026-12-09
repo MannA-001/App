@@ -2174,6 +2174,71 @@ describe('CardUtils', () => {
                 {cardName: 'Card 3', cardID: 'Card 3'},
             ]);
         });
+
+        it('Should keep a commercial card assignable when an assigned card has the same masked name but a different encryptedCardNumber', () => {
+            // Given an older assigned card ending in 1003 and a new card in cardList with the same masked name but a different encryptedCardNumber
+            const commercialFeedList = createMock<WorkspaceCardsList>({
+                '100': {
+                    accountID: 5403250,
+                    bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+                    cardID: 100,
+                    cardName: '379699XXXXX1003',
+                    encryptedCardNumber: 'v1:ENCRYPTED_OLD_1003',
+                    domainName: 'domain.exfy',
+                    lastFourPAN: '1003',
+                    state: 3,
+                },
+            });
+            commercialFeedList.cardList = {
+                '379699XXXXX1000': 'v1:ENCRYPTED_NEW_1000',
+                '379699XXXXX1003': 'v1:ENCRYPTED_NEW_1003',
+            };
+            const allWorkspaceCards = createMock<OnyxCollection<WorkspaceCardsList>>({cards_111111_gl1025: commercialFeedList});
+
+            // When the assignable cards are filtered
+            const filteredCards = getFilteredCardList(commercialFeedList, undefined, allWorkspaceCards);
+
+            // Then both new cards are offered, since only the old encryptedCardNumber is taken
+            expect(filteredCards).toStrictEqual([
+                {cardName: '379699XXXXX1000', cardID: 'v1:ENCRYPTED_NEW_1000'},
+                {cardName: '379699XXXXX1003', cardID: 'v1:ENCRYPTED_NEW_1003'},
+            ]);
+        });
+
+        it('Should keep a commercial card assignable when the older same-name card also has a legacy record without an encryptedCardNumber', () => {
+            // Given User A's older card ending in 1003 with its own encryptedCardNumber, a legacy record of it with only the name,
+            // and a new card in cardList with the same masked name
+            const commercialFeedList = createMock<WorkspaceCardsList>({
+                '100': {accountID: 5403250, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA, cardID: 100, cardName: '379699XXXXX1003', encryptedCardNumber: 'v1:ENCRYPTED_OLD_1003', state: 3},
+                '200': {accountID: 5403250, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA, cardID: 200, cardName: '379699XXXXX1003', state: 3},
+            });
+            commercialFeedList.cardList = {'379699XXXXX1003': 'v1:ENCRYPTED_NEW_1003'};
+
+            // When the assignable cards are filtered
+            const filteredCards = getFilteredCardList(commercialFeedList, undefined, undefined);
+
+            // Then the new card is offered, since the legacy record belongs to User A's older card
+            expect(filteredCards).toStrictEqual([{cardName: '379699XXXXX1003', cardID: 'v1:ENCRYPTED_NEW_1003'}]);
+        });
+
+        it('Should hide a commercial card whose encryptedCardNumber is assigned, and one whose name is assigned to a card without an encryptedCardNumber', () => {
+            // Given one assigned card linked by encryptedCardNumber under an older mask, and a legacy assigned card with only a name
+            const commercialFeedList = createMock<WorkspaceCardsList>({
+                '200': {accountID: 1, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA, cardID: 200, cardName: '888222XXXXX4444', encryptedCardNumber: 'v1:ENCRYPTED_4444', state: 3},
+                '300': {accountID: 2, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA, cardID: 300, cardName: '480801XXXXXX5566', state: 3},
+            });
+            commercialFeedList.cardList = {
+                '888222XXXX74444': 'v1:ENCRYPTED_4444',
+                '480801XXXXXX5566': 'v1:ENCRYPTED_5566',
+                '379699XXXXX1000': 'v1:ENCRYPTED_NEW_1000',
+            };
+
+            // When the assignable cards are filtered
+            const filteredCards = getFilteredCardList(commercialFeedList, undefined, undefined);
+
+            // Then only the card that nobody holds is offered
+            expect(filteredCards).toStrictEqual([{cardName: '379699XXXXX1000', cardID: 'v1:ENCRYPTED_NEW_1000'}]);
+        });
     });
 
     describe('hasOnlyOneCardToAssign', () => {

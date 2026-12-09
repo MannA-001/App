@@ -1397,11 +1397,13 @@ function getFilteredCardList(
 ): UnassignedCard[] {
     const customFeedCardsToAssign = list?.[CONST.COMPANY_CARD.CARD_LIST];
     const assignedCards = new Set<string>();
+    const namedAssignedCards: Card[] = [];
     forEachAssignedCard(list, (card) => {
         if (!card.cardName) {
             return;
         }
         assignedCards.add(card.cardName);
+        namedAssignedCards.push(card);
     });
 
     // Get cards assigned across all workspaces
@@ -1412,8 +1414,19 @@ function getFilteredCardList(
                 return;
             }
             allWorkspaceAssignedCards.add(card.cardName);
+            namedAssignedCards.push(card);
         });
     }
+
+    // A commercial card is identified by its encryptedCardNumber, because a different card (e.g. a new card ending in 1003) can have
+    // the same masked name as an assigned one. A record without one falls back to its name, unless the same cardholder holds a card
+    // with that name and an encryptedCardNumber, since the record is then a legacy copy of that card.
+    const namesOfEncryptedCardsByHolder = new Set(namedAssignedCards.filter((card) => !!card.encryptedCardNumber).map((card) => `${card.accountID}:${card.cardName}`));
+    const assignedCommercialCards = new Set(
+        namedAssignedCards
+            .filter((card) => !!card.encryptedCardNumber || !namesOfEncryptedCardsByHolder.has(`${card.accountID}:${card.cardName}`))
+            .map((card) => card.encryptedCardNumber || (card.cardName ?? '')),
+    );
 
     // For direct feeds (Plaid/OAuth): displayName === cardIdentifier
     if (accountList) {
@@ -1427,7 +1440,7 @@ function getFilteredCardList(
 
     // For commercial feeds: displayName is the key, cardIdentifier is the encrypted value
     return Object.entries(customFeedCardsToAssign ?? {})
-        .filter(([cardName]) => !assignedCards.has(cardName) && !allWorkspaceAssignedCards.has(cardName))
+        .filter(([cardName, encryptedCardNumber]) => !assignedCommercialCards.has(encryptedCardNumber) && !assignedCommercialCards.has(cardName))
         .map(([cardName, encryptedCardNumber]) => ({
             cardName,
             cardID: encryptedCardNumber,

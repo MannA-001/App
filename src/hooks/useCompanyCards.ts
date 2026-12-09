@@ -25,6 +25,9 @@ type CardListIndex = {
     cardListEntries: Array<[string, string]>;
     cardListEncryptedCardNumbers: Set<string>;
     cardListEntryByNormalizedName: Map<string, [string, string]>;
+
+    /** Assigned cards with their own encryptedCardNumber that share a masked name with a different cardList entry, by cardholder and that name. */
+    olderCardsByName: Map<string, Card>;
 };
 
 type UseCompanyCardsProps = {
@@ -92,6 +95,22 @@ function findCardListEntryByName(cardName: string | undefined, cardListEntryByNo
 }
 
 /**
+ * An assigned card that carries its own encryptedCardNumber is a different card from a cardList entry with the same masked name
+ * and another encryptedCardNumber, e.g. an older card ending in 1003 and a new card ending in 1003.
+ */
+function isOtherCardWithSameName(card: Card | undefined, matchedByName: [string, string] | undefined): boolean {
+    return !!card?.encryptedCardNumber && !!matchedByName && matchedByName[1] !== card.encryptedCardNumber;
+}
+
+/**
+ * A record without an encryptedCardNumber that lands on a masked name the same cardholder's older card kept is a record of that older card,
+ * not of the new card in cardList with that name.
+ */
+function findOwnOlderCard(card: Card | undefined, entryName: string | undefined, olderCardsByName: Map<string, Card>): Card | undefined {
+    return !card?.encryptedCardNumber && entryName ? olderCardsByName.get(`${card?.accountID}:${normalizeCardName(entryName)}`) : undefined;
+}
+
+/**
  * Resolves an assigned card to its corresponding cardList entry using a cascading lookup:
  * 1. encryptedCardNumber — exact match against cardList values
  * 2. cardName — normalized name match against cardList keys
@@ -102,7 +121,7 @@ function findCardListEntryByName(cardName: string | undefined, cardListEntryByNo
  */
 function resolveCardListEntry(
     card: Card,
-    {cardListEntries, cardListEncryptedCardNumbers, cardListEntryByNormalizedName}: CardListIndex,
+    {cardListEntries, cardListEncryptedCardNumbers, cardListEntryByNormalizedName, olderCardsByName}: CardListIndex,
     accountIDsByLinkedEncryptedCardNumber: Map<string, number | undefined>,
 ): Card {
     const {cardName, encryptedCardNumber, lastFourPAN} = card;
@@ -119,6 +138,10 @@ function resolveCardListEntry(
         accountIDsByLinkedEncryptedCardNumber.has(entryEncryptedCardNumber) && accountIDsByLinkedEncryptedCardNumber.get(entryEncryptedCardNumber) !== card.accountID;
 
     const matchedByName = findCardListEntryByName(cardName, cardListEntryByNormalizedName);
+    const ownOlderCard = findOwnOlderCard(card, matchedByName?.[0], olderCardsByName);
+    if (ownOlderCard) {
+        return {...card, cardName: ownOlderCard.cardName, encryptedCardNumber: ownOlderCard.encryptedCardNumber};
+    }
     if (matchedByName) {
         return isLinkedToOtherCardholder(matchedByName[1]) ? card : {...card, encryptedCardNumber: matchedByName[1]};
     }
@@ -134,7 +157,16 @@ function resolveCardListEntry(
         return card;
     }
 
-    if (matchedCard && (isLinkedToOtherCardholder(matchedCard[1]) || (cardName && !areVisibleCardDigitsCompatible(cardName, matchedCard[0])))) {
+    if (matchedCard && cardName && !areVisibleCardDigitsCompatible(cardName, matchedCard[0])) {
+        return card;
+    }
+
+    const ownOlderCardBySuffix = findOwnOlderCard(card, matchedCard?.[0], olderCardsByName);
+    if (ownOlderCardBySuffix) {
+        return {...card, cardName: ownOlderCardBySuffix.cardName, encryptedCardNumber: ownOlderCardBySuffix.encryptedCardNumber};
+    }
+
+    if (matchedCard && isLinkedToOtherCardholder(matchedCard[1])) {
         return card;
     }
 
@@ -159,7 +191,17 @@ function buildCompanyCardEntries(
     const cardListEntries = Object.entries(cardList ?? {});
     const cardListEncryptedCardNumbers = new Set(Object.values(cardList ?? {}));
     const cardListEntryByNormalizedName = getCardListEntriesByNormalizedName(cardListEntries);
-    const cardListIndex: CardListIndex = {cardListEntries, cardListEncryptedCardNumbers, cardListEntryByNormalizedName};
+    const olderCardsByName = new Map<string, Card>();
+    const olderCardNames = new Set<string>();
+    for (const card of Object.values(assignedCards)) {
+        const matchedByName = findCardListEntryByName(card?.cardName, cardListEntryByNormalizedName);
+        if (card && matchedByName && !cardListEncryptedCardNumbers.has(card.encryptedCardNumber ?? '') && isOtherCardWithSameName(card, matchedByName)) {
+            const normalizedName = normalizeCardName(matchedByName[0]);
+            olderCardsByName.set(`${card.accountID}:${normalizedName}`, card);
+            olderCardNames.add(normalizedName);
+        }
+    }
+    const cardListIndex: CardListIndex = {cardListEntries, cardListEncryptedCardNumbers, cardListEntryByNormalizedName, olderCardsByName};
 
     // Cards linked to a cardList entry by encryptedCardNumber or by exact name have priority over cards that just match by last four even if the latter comes first in the list.
     // An encryptedCardNumber link wins over a name match, since it identifies the card for certain.
@@ -171,7 +213,8 @@ function buildCompanyCardEntries(
         }
 
         const matchedByName = findCardListEntryByName(card?.cardName, cardListEntryByNormalizedName);
-        if (matchedByName && !accountIDsByLinkedEncryptedCardNumber.has(matchedByName[1])) {
+        const isOlderCardRecord = isOtherCardWithSameName(card, matchedByName) || !!findOwnOlderCard(card, matchedByName?.[0], olderCardsByName);
+        if (matchedByName && !isOlderCardRecord && !accountIDsByLinkedEncryptedCardNumber.has(matchedByName[1])) {
             accountIDsByLinkedEncryptedCardNumber.set(matchedByName[1], card?.accountID);
         }
     }
@@ -183,7 +226,11 @@ function buildCompanyCardEntries(
             continue;
         }
 
-        const {cardName = card.cardName, encryptedCardNumber = card.cardName} = resolveCardListEntry(card, cardListIndex, accountIDsByLinkedEncryptedCardNumber);
+        // A card that is not the same-name cardList entry keeps its own name and number, without the name or lastFourPAN lookups
+        const isOtherCardThanSameNameEntry = isOtherCardWithSameName(card, findCardListEntryByName(card.cardName, cardListEntryByNormalizedName));
+        const {cardName = card.cardName, encryptedCardNumber = card.cardName} = isOtherCardThanSameNameEntry
+            ? card
+            : resolveCardListEntry(card, cardListIndex, accountIDsByLinkedEncryptedCardNumber);
         const normalizedName = normalizeCardName(cardName);
         const cardEntryID = encryptedCardNumber ?? normalizedName;
 
@@ -204,7 +251,10 @@ function buildCompanyCardEntries(
             entriesMap.set(entryKey, {cardName: entryCardName, encryptedCardNumber: entryEncryptedCardNumber, isAssigned: true, assignedCard: card});
         }
 
-        existingNames.add(normalizeCardName(entryCardName));
+        // Leave an older card's name free so the same-name cardList entry, which is another card, still gets its own unassigned row
+        if (!olderCardNames.has(normalizeCardName(entryCardName))) {
+            existingNames.add(normalizeCardName(entryCardName));
+        }
         existingEncryptedCardNumbers.add(entryEncryptedCardNumber);
     }
 

@@ -1308,6 +1308,152 @@ describe('useCompanyCards', () => {
                 ]),
             );
         });
+
+        it('should keep a new card assignable when an older assigned card with its own encryptedCardNumber has the same masked name', async () => {
+            // Given User A's older card ending in 1003, which is no longer in cardList, and a new card in cardList with the
+            // exact same masked name but a different encryptedCardNumber, next to an unrelated unassigned card ending in 1000
+            const cardsList = createCardsList(
+                {
+                    '379699XXXXX1000': 'v1:ENCRYPTED_NEW_1000',
+                    '379699XXXXX1003': 'v1:ENCRYPTED_NEW_1003',
+                },
+                {
+                    '100': createCard(100, 5403250, '379699XXXXX1003', 'v1:ENCRYPTED_OLD_1003', '1003'),
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${mockPolicyID}`, mockCustomFeed);
+            mockUseCardFeedsHook(mockCustomFeedData);
+            mockUseCardsListHook(cardsList);
+
+            // When the company card entries are built
+            const {result} = renderHook(() => useCompanyCards({policyID: mockPolicyID}));
+            const entries = result.current.companyCardEntries ?? [];
+
+            // Then User A keeps the old card, and the new 1003 card stays unassigned because its encryptedCardNumber differs
+            expect(entries).toHaveLength(3);
+            expect(entries).toEqual(
+                expect.arrayContaining([
+                    entry('379699XXXXX1003', 'v1:ENCRYPTED_OLD_1003', true),
+                    entry('379699XXXXX1000', 'v1:ENCRYPTED_NEW_1000'),
+                    entry('379699XXXXX1003', 'v1:ENCRYPTED_NEW_1003'),
+                ]),
+            );
+        });
+
+        it('should collapse legacy records of a cardholder into their older card instead of the new card with the same masked name', async () => {
+            // Given User A's older card ending in 1003 with its own encryptedCardNumber, plus two legacy records of it without one
+            // (an old-format "1003" and one with the full masked name), and a new card in cardList with the same masked name
+            const cardsList = createCardsList(
+                {
+                    '379699XXXXX1000': 'v1:ENCRYPTED_NEW_1000',
+                    '379699XXXXX1003': 'v1:ENCRYPTED_NEW_1003',
+                },
+                {
+                    '100': createCard(100, 5403250, '379699XXXXX1003', 'v1:ENCRYPTED_OLD_1003', '1003'),
+                    '200': createCard(200, 5403250, '1003', undefined, ''),
+                    '300': createCard(300, 5403250, '379699XXXXX1003', undefined, ''),
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${mockPolicyID}`, mockCustomFeed);
+            mockUseCardFeedsHook(mockCustomFeedData);
+            mockUseCardsListHook(cardsList);
+
+            // When the company card entries are built
+            const {result} = renderHook(() => useCompanyCards({policyID: mockPolicyID}));
+            const entries = result.current.companyCardEntries ?? [];
+
+            // Then User A has a single row for the older card, and the new 1003 card is still unassigned
+            expect(entries).toHaveLength(3);
+            expect(entries).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({encryptedCardNumber: 'v1:ENCRYPTED_OLD_1003', isAssigned: true, assignedCard: expect.objectContaining({cardID: 100})}),
+                    entry('379699XXXXX1000', 'v1:ENCRYPTED_NEW_1000'),
+                    entry('379699XXXXX1003', 'v1:ENCRYPTED_NEW_1003'),
+                ]),
+            );
+        });
+
+        it('should keep the legacy record of each cardholder with their own older card when two cardholders hold older cards with the same masked name', async () => {
+            // Given User A and User B each hold an older card ending in 1003 with its own encryptedCardNumber, User A also has a
+            // legacy record of it without one, and a new card in cardList has the same masked name
+            const cardsList = createCardsList(
+                {'379699XXXXX1003': 'v1:ENCRYPTED_NEW_1003'},
+                {
+                    '100': createCard(100, 5403250, '379699XXXXX1003', 'v1:ENCRYPTED_OLD_A', '1003'),
+                    '200': createCard(200, 10489817, '379699XXXXX1003', 'v1:ENCRYPTED_OLD_B', '1003'),
+                    '300': createCard(300, 5403250, '379699XXXXX1003', undefined, ''),
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${mockPolicyID}`, mockCustomFeed);
+            mockUseCardFeedsHook(mockCustomFeedData);
+            mockUseCardsListHook(cardsList);
+
+            // When the company card entries are built
+            const {result} = renderHook(() => useCompanyCards({policyID: mockPolicyID}));
+            const entries = result.current.companyCardEntries ?? [];
+
+            // Then each cardholder has one row for their older card, and the new card stays unassigned
+            expect(entries).toHaveLength(3);
+            expect(entries).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({encryptedCardNumber: 'v1:ENCRYPTED_OLD_A', isAssigned: true, assignedCard: expect.objectContaining({accountID: 5403250})}),
+                    expect.objectContaining({encryptedCardNumber: 'v1:ENCRYPTED_OLD_B', isAssigned: true, assignedCard: expect.objectContaining({accountID: 10489817})}),
+                    entry('379699XXXXX1003', 'v1:ENCRYPTED_NEW_1003'),
+                ]),
+            );
+        });
+
+        it('should not collapse a legacy record into the older card of the cardholder when the visible digits differ', async () => {
+            // Given User A's older card 379699XXXXX1003 and a legacy record of a different card 412345XXXXX1003 without an encryptedCardNumber
+            const cardsList = createCardsList(
+                {'379699XXXXX1003': 'v1:ENCRYPTED_NEW_1003'},
+                {
+                    '100': createCard(100, 5403250, '379699XXXXX1003', 'v1:ENCRYPTED_OLD_1003', '1003'),
+                    '200': createCard(200, 5403250, '412345XXXXX1003', undefined, '1003'),
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${mockPolicyID}`, mockCustomFeed);
+            mockUseCardFeedsHook(mockCustomFeedData);
+            mockUseCardsListHook(cardsList);
+
+            // When the company card entries are built
+            const {result} = renderHook(() => useCompanyCards({policyID: mockPolicyID}));
+            const entries = result.current.companyCardEntries ?? [];
+
+            // Then the legacy record keeps its own row, separate from the older card
+            expect(entries).toHaveLength(3);
+            expect(entries).toEqual(expect.arrayContaining([expect.objectContaining({cardName: '412345XXXXX1003', isAssigned: true, assignedCard: expect.objectContaining({cardID: 200})})]));
+        });
+
+        it('should still link a legacy record without an encryptedCardNumber when another cardholder has an older card with the same masked name', async () => {
+            // Given User A's older card with its own encryptedCardNumber, processed first because of its smaller cardID,
+            // and User B's record of the cardList card that has no encryptedCardNumber yet
+            const cardsList = createCardsList(
+                {
+                    '379699XXXXX1003': 'v1:ENCRYPTED_NEW_1003',
+                },
+                {
+                    '100': createCard(100, 5403250, '379699XXXXX1003', 'v1:ENCRYPTED_OLD_1003', '1003'),
+                    '200': createCard(200, 10489817, '379699XXXXX1003', undefined, '1003'),
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${mockPolicyID}`, mockCustomFeed);
+            mockUseCardFeedsHook(mockCustomFeedData);
+            mockUseCardsListHook(cardsList);
+
+            // When the company card entries are built
+            const {result} = renderHook(() => useCompanyCards({policyID: mockPolicyID}));
+            const entries = result.current.companyCardEntries ?? [];
+
+            // Then User B's record takes the cardList entry by name, User A keeps the old card, and no unassigned duplicate appears
+            expect(entries).toHaveLength(2);
+            expect(entries).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({encryptedCardNumber: 'v1:ENCRYPTED_OLD_1003', isAssigned: true, assignedCard: expect.objectContaining({accountID: 5403250})}),
+                    expect.objectContaining({encryptedCardNumber: 'v1:ENCRYPTED_NEW_1003', isAssigned: true, assignedCard: expect.objectContaining({accountID: 10489817})}),
+                ]),
+            );
+        });
     });
 
     describe('card ID consistency', () => {
