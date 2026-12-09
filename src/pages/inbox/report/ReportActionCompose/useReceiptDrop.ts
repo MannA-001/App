@@ -15,7 +15,7 @@ import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 
 import Navigation from '@navigation/Navigation';
 
-import {initMoneyRequest, setMoneyRequestParticipantsFromReport} from '@userActions/IOU/MoneyRequest';
+import {initMoneyRequest, setMultipleMoneyRequestParticipantsFromReport} from '@userActions/IOU/MoneyRequest';
 import {replaceReceipt, setMoneyRequestReceipt} from '@userActions/IOU/Receipt';
 import {buildOptimisticTransactionAndCreateDraft} from '@userActions/TransactionEdit';
 
@@ -102,6 +102,7 @@ function useReceiptDrop({reportID, report, shouldAddOrReplaceReceipt, transactio
             draftTransactionIDs,
         });
 
+        const newTransactionIDs: string[] = [];
         for (const [index, file] of files.entries()) {
             const source = URL.createObjectURL(file);
             const newTransaction =
@@ -113,16 +114,18 @@ function useReceiptDrop({reportID, report, shouldAddOrReplaceReceipt, transactio
                       });
             const newTransactionID = newTransaction?.transactionID ?? CONST.IOU.OPTIMISTIC_TRANSACTION_ID;
             setMoneyRequestReceipt(newTransactionID, source, file.name ?? '', true, file.type);
-            setMoneyRequestParticipantsFromReport(newTransactionID, report, currentUserPersonalDetails.accountID);
+            newTransactionIDs.push(newTransactionID);
         }
-        Navigation.navigate(
-            ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(
-                CONST.IOU.ACTION.CREATE,
-                isSelfDM(report) ? CONST.IOU.TYPE.TRACK : CONST.IOU.TYPE.SUBMIT,
-                CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
-                reportID,
-            ),
-        );
+        setMultipleMoneyRequestParticipantsFromReport(newTransactionIDs, report, currentUserPersonalDetails.accountID).then(() => {
+            Navigation.navigate(
+                ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(
+                    CONST.IOU.ACTION.CREATE,
+                    isSelfDM(report) ? CONST.IOU.TYPE.TRACK : CONST.IOU.TYPE.SUBMIT,
+                    CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+                    reportID,
+                ),
+            );
+        });
     };
 
     const {validateFiles, PDFValidationComponent} = useFilesValidation(onFilesValidated);
