@@ -143,7 +143,7 @@ describe('DynamicReportChangeWorkspacePage', () => {
         await Onyx.clear();
     });
 
-    it('loads the distance rates of a workspace the member has not opened when it is picked, and again after Save', async () => {
+    it('loads the distance rates of a workspace the member has not opened when it is picked', async () => {
         // Given a member's distance expense and a destination workspace whose copy on this device has no rates (never opened)
         await setUp(undefined);
 
@@ -152,15 +152,8 @@ describe('DynamicReportChangeWorkspacePage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then its rates are requested before Save, so the move can price the expense at the new rate
+        expect(openDraftWorkspaceRequest).toHaveBeenCalledTimes(1);
         expect(openDraftWorkspaceRequest).toHaveBeenCalledWith(DESTINATION_POLICY_ID);
-
-        // When they save before the response arrives (or while offline)
-        act(() => mockConfirm?.());
-
-        // Then the rates are requested again after the move, which waits for the move to finish so an offline move still gets them
-        expect(changeReportPolicy).toHaveBeenCalled();
-        expect(openDraftWorkspaceRequest).toHaveBeenCalledTimes(2);
-        expect(jest.mocked(changeReportPolicy).mock.invocationCallOrder.at(0)).toBeLessThan(jest.mocked(openDraftWorkspaceRequest).mock.invocationCallOrder.at(1) ?? 0);
     });
 
     it.each([

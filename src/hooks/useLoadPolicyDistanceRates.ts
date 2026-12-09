@@ -1,0 +1,32 @@
+import {openDraftWorkspaceRequest} from '@libs/actions/Policy/Policy';
+
+import CONST from '@src/CONST';
+import type {Policy} from '@src/types/onyx';
+
+import type {OnyxEntry} from 'react-native-onyx';
+
+import {useEffect, useRef} from 'react';
+
+import useNetwork from './useNetwork';
+
+/**
+ * Loads a workspace's expense settings (including distance rates) when a distance expense is viewed
+ * on a workspace whose cached copy has no `customUnits` yet — for example after a fast Save or
+ * reconnecting from an offline workspace move.
+ */
+function useLoadPolicyDistanceRates(policy: OnyxEntry<Policy>, isDistanceRequest: boolean, isTrackExpense: boolean) {
+    const {isOffline} = useNetwork();
+    const requestedPolicyIDRef = useRef<string | undefined>(undefined);
+    const policyID = policy?.id;
+    const hasCustomUnits = !!policy?.customUnits;
+
+    useEffect(() => {
+        if (isOffline || !isDistanceRequest || isTrackExpense || !policyID || policyID === CONST.POLICY.ID_FAKE || hasCustomUnits || requestedPolicyIDRef.current === policyID) {
+            return;
+        }
+        requestedPolicyIDRef.current = policyID;
+        openDraftWorkspaceRequest(policyID);
+    }, [isOffline, isDistanceRequest, isTrackExpense, policyID, hasCustomUnits]);
+}
+
+export default useLoadPolicyDistanceRates;

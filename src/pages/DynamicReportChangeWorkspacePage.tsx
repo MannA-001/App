@@ -153,8 +153,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         });
     };
 
-    // A member's copy of a workspace they haven't opened has no distance rates, so a distance expense moved there can't be priced or show its rate.
-    // Called on row select so the rates are usually here by Save, and again after the move: reads wait for queued writes, so an offline move loads them on reconnect.
+    // A member's copy of a workspace they haven't opened has no distance rates, so preload them when the row is picked before Save runs optimistic repricing.
     const loadDistanceRatesIfMissing = (policyID?: string) => {
         if (!hasDistanceRequest || !policyID || policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]?.customUnits) {
             return;
@@ -192,7 +191,6 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
             if (!invite?.policyExpenseChatReportID) {
                 moveIOUReportToPolicy(report, policy, reportPreviewAction, getCurrencyDecimals, rules, false, reportTransactions);
             }
-            loadDistanceRatesIfMissing(policyID);
             refreshSearch();
             return;
             // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
@@ -237,7 +235,6 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
                 rules,
                 delegateAccountID,
             });
-            loadDistanceRatesIfMissing(policyID);
             refreshSearch();
             return;
         }
@@ -263,7 +260,6 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
             delegateAccountID,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
         });
-        loadDistanceRatesIfMissing(policyID);
         refreshSearch();
     };
 

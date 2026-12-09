@@ -38,6 +38,7 @@ import useDuplicateTransactionsAndViolations from '@hooks/useDuplicateTransactio
 import useEnvironment from '@hooks/useEnvironment';
 import useHasMultipleSplitChildren from '@hooks/useHasMultipleSplitChildren';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLoadPolicyDistanceRates from '@hooks/useLoadPolicyDistanceRates';
 import useLocalize from '@hooks/useLocalize';
 import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
 import useNetwork from '@hooks/useNetwork';
@@ -363,6 +364,7 @@ function MoneyRequestView({
     const transactionAttendees = useAttendees(transaction);
     const isEmptyMerchant = isInvalidMerchantValue(transactionMerchant);
     const isDistanceRequest = isDistanceRequestTransactionUtils(transaction);
+    useLoadPolicyDistanceRates(policy, isDistanceRequest, isTrackExpense);
     const isManualDistanceRequest = isManualDistanceRequestTransactionUtils(transaction);
     const isGPSDistanceRequest = isGPSDistanceRequestTransactionUtils(transaction);
     const isOdometerDistanceRequest = isOdometerDistanceRequestTransactionUtils(transaction);
