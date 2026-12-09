@@ -393,7 +393,7 @@ function isApproveAction(
         return false;
     }
 
-    if (hasOnlyUnsettledExpenses(reportTransactions, report)) {
+    if (hasOnlyUnsettledExpenses(reportTransactions)) {
         return false;
     }
 

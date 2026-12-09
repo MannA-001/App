@@ -909,6 +909,40 @@ describe('canApproveIOU', () => {
         expect(ReportUtils.canApproveIOU(report, policy, {}, currentUserAccountID, [scanFailedTransaction])).toBe(false);
     });
 
+    it('should return true when the only expense failed SmartScan but has an entered amount and empty merchant', async () => {
+        // Given a submitted expense report whose only expense failed SmartScan, has a manually entered amount, and still has an empty merchant
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: currentUserAccountID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            managerID: currentUserAccountID,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+
+        const policy = createMock<Policy>({
+            type: CONST.POLICY.TYPE.TEAM,
+            approver: CURRENT_USER_EMAIL,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+        });
+
+        const scanFailedWithAmountTransaction = createMock<Transaction>({
+            reportID: `${REPORT_ID}`,
+            transactionID: '123',
+            iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+            receipt: {source: 'receipt.jpg', state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
+            amount: 0,
+            modifiedAmount: -1000,
+            merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
+            created: '2025-01-01',
+        });
+
+        // When checking if approve action is available
+        // Then it should return true because the expense already has an amount even though its merchant is empty
+        expect(ReportUtils.canApproveIOU(report, policy, {}, currentUserAccountID, [scanFailedWithAmountTransaction])).toBe(true);
+    });
+
     it('should return true when a report mixes a complete expense with an expense that failed SmartScan', async () => {
         // Given a submitted expense report with one complete expense and one expense that failed SmartScan
         const report = createMock<Report>({

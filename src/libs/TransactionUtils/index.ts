@@ -1549,12 +1549,12 @@ function hasSmartScanFailedWithMissingFields(transactions: Transaction[], report
 }
 
 /**
- * Whether every expense on the report is still scanning, is a pending card charge, or failed SmartScan with missing
- * required fields, so there's nothing on the report that can be approved yet. A mixed report stays approvable so one
- * expense that still needs fixing doesn't block approving the rest.
+ * Whether every expense on the report is still scanning, is a pending card charge, or failed SmartScan without an
+ * amount, so there's nothing on the report that can be approved yet. A mixed report stays approvable so one expense
+ * that still needs fixing doesn't block approving the rest.
  */
-function hasOnlyUnsettledExpenses(transactions: Transaction[], report: OnyxEntry<Report>): boolean {
-    return transactions.length > 0 && transactions.every((transaction) => isScanning(transaction) || isPending(transaction) || hasSmartScanFailedWithMissingFields([transaction], report));
+function hasOnlyUnsettledExpenses(transactions: Transaction[]): boolean {
+    return transactions.length > 0 && transactions.every((transaction) => isScanning(transaction) || isPending(transaction) || isFailedScanAmountPlaceholder(transaction));
 }
 
 /**
