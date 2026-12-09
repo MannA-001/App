@@ -3145,6 +3145,7 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
                 areDistanceRatesEnabled,
                 areWorkflowsEnabled: isWorkflowFeatureEnabled,
                 areRulesEnabled: isPaidGroupPolicyByType(workspaceType),
+                ...(workspaceType === CONST.POLICY.TYPE.CORPORATE && outputCurrency === CONST.CURRENCY.USD ? {eReceipts: true} : {}),
                 employeeList: {
                     ...(policyOwnerEmail && policyOwnerEmail !== currentUserEmailParam
                         ? {

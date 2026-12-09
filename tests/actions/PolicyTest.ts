@@ -116,6 +116,75 @@ describe('actions/Policy', () => {
             mockFetch?.resume?.();
         });
 
+        it.each([
+            ['explicit Control type', {type: CONST.POLICY.TYPE.CORPORATE}],
+            ['inferred Control via shouldCreateControlPolicy', {shouldCreateControlPolicy: true}],
+        ])('enables eReceipts optimistically when creating a USD Control workspace (%s)', async (_, typeOptions) => {
+            // Given a paused network (offline) so only the optimistic policy created by createWorkspace is inspected
+            mockFetch?.pause?.();
+            const policyID = Policy.generatePolicyID();
+
+            // When creating a Control workspace with USD currency
+            Policy.createWorkspace({
+                conciergeChat: undefined,
+                policyOwner: {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID},
+                makeMeAdmin: true,
+                policyName: WORKSPACE_NAME,
+                policyID,
+                ...typeOptions,
+                engagementChoice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+                introSelected: {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM},
+                currentUserAccountIDParam: ESH_ACCOUNT_ID,
+                currentUserEmailParam: ESH_EMAIL,
+                currency: CONST.CURRENCY.USD,
+                isSelfTourViewed: false,
+                hasActiveAdminPolicies: false,
+                hasOwnedPaidPolicy: false,
+                activePolicy: undefined,
+                delegateAccountID: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then eReceipts is enabled optimistically, matching Collect -> Control upgrade parity
+            const createdPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(createdPolicy?.type).toBe(CONST.POLICY.TYPE.CORPORATE);
+            expect(createdPolicy?.eReceipts).toBe(true);
+        });
+
+        it.each([
+            ['a USD Collect workspace', CONST.POLICY.TYPE.TEAM, CONST.CURRENCY.USD],
+            ['a non-USD Control workspace', CONST.POLICY.TYPE.CORPORATE, CONST.CURRENCY.EUR],
+        ])('does not enable eReceipts optimistically when creating %s', async (_, type, currency) => {
+            // Given a paused network (offline) so only the optimistic policy is inspected
+            mockFetch?.pause?.();
+            const policyID = Policy.generatePolicyID();
+
+            // When creating a workspace that is not a USD Control workspace
+            Policy.createWorkspace({
+                conciergeChat: undefined,
+                policyOwner: {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID},
+                makeMeAdmin: true,
+                policyName: WORKSPACE_NAME,
+                policyID,
+                type,
+                engagementChoice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+                introSelected: {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM},
+                currentUserAccountIDParam: ESH_ACCOUNT_ID,
+                currentUserEmailParam: ESH_EMAIL,
+                currency,
+                isSelfTourViewed: false,
+                hasActiveAdminPolicies: false,
+                hasOwnedPaidPolicy: false,
+                activePolicy: undefined,
+                delegateAccountID: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then eReceipts remains unset
+            const createdPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(createdPolicy?.eReceipts).toBeUndefined();
+        });
+
         it('forwards the user-reported integration name to CreateWorkspace', async () => {
             const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockImplementation(() => Promise.resolve());
 
