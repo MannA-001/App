@@ -1,4 +1,4 @@
-import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import Header from '@components/Header';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
@@ -413,16 +413,10 @@ function WorkspaceUpgradePage({route}: WorkspaceUpgradePageProps) {
             offlineIndicatorStyle={styles.mtAuto}
             shouldShowOfflineIndicatorInWideScreen={!isUpgraded}
         >
-            <HeaderWithBackButtonAndTitle
-                title={translate('common.upgrade')}
-                onBackButtonPress={() => {
-                    if (isUpgraded) {
-                        goBack();
-                    } else {
-                        Navigation.goBack();
-                    }
-                }}
-            />
+            <Header>
+                {!isUpgraded && <Header.BackButton />}
+                <Header.Title title={translate('common.upgrade')} />
+            </Header>
             <ScrollView contentContainerStyle={styles.flexGrow1}>
                 {!!policy && isUpgraded && (
                     <UpgradeConfirmation

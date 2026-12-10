@@ -519,6 +519,28 @@ describe('WorkspaceUpgrade', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it('should show the back button only before the upgrade succeeds', async () => {
+        // Given a Collect workspace, so the Per diem upgrade intro is shown with a back button to leave it
+        const policy: Policy = LHNTestUtils.getFakePolicy('1');
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+        });
+        const {unmount} = renderPage(SCREENS.WORKSPACE.UPGRADE, {policyID: policy.id, featureName: CONST.UPGRADE_FEATURE_INTRO_MAPPING.perDiem.alias});
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByLabelText(TestHelper.translateLocal('common.back'))).toBeOnTheScreen();
+
+        // When the workspace is upgraded and the success screen replaces the intro
+        fireEvent.press(screen.getByTestId('upgrade-button'));
+        await screen.findByText(TestHelper.translateLocal('workspace.upgrade.completed.gotIt'));
+
+        // Then only the title stays in the header, since "Got it" is the way out of the success screen
+        expect(screen.getByText(TestHelper.translateLocal('common.upgrade'))).toBeOnTheScreen();
+        expect(screen.queryByLabelText(TestHelper.translateLocal('common.back'))).not.toBeOnTheScreen();
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it("should show the upgrade corporate plan price is in the user's local currency", async () => {
         // Team policy which the user can upgrade to corporate
         const policy = LHNTestUtils.getFakePolicy();
