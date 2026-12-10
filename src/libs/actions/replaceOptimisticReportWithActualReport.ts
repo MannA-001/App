@@ -1,6 +1,6 @@
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
-import {isMoneyRequest, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
+import {isMoneyRequest, isMoneyRequestReport, isOneTransactionReport, isSelfDM} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -115,6 +115,12 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
 
     if (!reportID || !preexistingReportID) {
         return;
+    }
+
+    // The stored self DM ID still points at the optimistic self DM, and anything built from it, like the next tracked
+    // expense or a thread under the self DM, would target a report the server doesn't have and fail with a 404
+    if (isSelfDM(report)) {
+        Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, preexistingReportID);
     }
 
     // Handle cleanup of stale optimistic IOU report and its report preview separately

@@ -137,6 +137,22 @@ describe('replaceOptimisticReportWithActualReport', () => {
         expect(updatedReport?.preexistingReportID).toBeFalsy();
     });
 
+    it('should point the stored self DM ID at the preexisting self DM when the optimistic self DM is replaced', async () => {
+        // Given an optimistic self DM that the client stored as the user's self DM, because the real one wasn't loaded locally
+        const optimisticSelfDMReportID = '1';
+        const preexistingSelfDMReportID = '2';
+        const optimisticSelfDM = {...createRandomReport(Number(optimisticSelfDMReportID), CONST.REPORT.CHAT_TYPE.SELF_DM), reportID: optimisticSelfDMReportID};
+        await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, optimisticSelfDMReportID);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${optimisticSelfDMReportID}`, optimisticSelfDM);
+
+        // When the server answers that the user already has a self DM
+        replaceOptimisticReportWithActualReport({...optimisticSelfDM, preexistingReportID: preexistingSelfDMReportID}, undefined, 1);
+        await waitForBatchedUpdates();
+
+        // Then the stored self DM ID moves to the real self DM, so later expenses aren't sent to the deleted optimistic one
+        expect(await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID)).toBe(preexistingSelfDMReportID);
+    });
+
     it('should clean up stale optimistic IOU report and its report preview', async () => {
         // Given an optimistic IOU report with parent report info
         const parentReportID = '10';
