@@ -1419,6 +1419,70 @@ describe('useBulkDuplicateAction - source report target', () => {
         );
     });
 
+    it('should keep Search copies on the source report when only the default workspace has restricted billing', async () => {
+        // Given the default workspace's owner is past their billing grace period, and two expenses selected on Search that sit on one open report of another workspace
+        const restrictedOwnerAccountID = 4344;
+        mockDefaultExpensePolicy = {...defaultPolicy, ownerAccountID: restrictedOwnerAccountID};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}${restrictedOwnerAccountID}`, {value: Math.floor(Date.now() / 1000) - 3 * 24 * 60 * 60});
+        mockSelectedTransactions = {
+            '3060': makeSelectedTransaction({reportID: sourceReport.reportID, policyID: sourcePolicy.id}),
+            '3061': makeSelectedTransaction({reportID: sourceReport.reportID, policyID: sourcePolicy.id}),
+        };
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}3060`, {...createRandomTransaction(1), transactionID: '3060', reportID: sourceReport.reportID, managedCard: false});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}3061`, {...createRandomTransaction(2), transactionID: '3061', reportID: sourceReport.reportID, managedCard: false});
+
+        // When Duplicate is picked from the Search bulk actions
+        const {result} = renderHookWithProvider(() => useSearchBulkActionsWithDuplicate({queryJSON: baseQueryJSON}));
+        await waitFor(() => expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeDefined());
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
+
+        // Then the default workspace's billing doesn't block copies that go to the source report's workspace
+        expect(Navigation.navigate).not.toHaveBeenCalledWith(ROUTES.RESTRICTED_ACTION.getRoute(defaultPolicy.id));
+        expect(bulkDuplicateExpenses).toHaveBeenCalledWith(expect.objectContaining({targetReport: expect.objectContaining({reportID: sourceReport.reportID})}));
+    });
+
+    it('should send Search copies to the default workspace chat when the selected expenses are on different reports', async () => {
+        // Given two expenses selected on Search that sit on two different reports, so there is no single source report
+        const allTransactions = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3070`]: {...createRandomTransaction(1), transactionID: '3070', reportID: sourceReport.reportID},
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3071`]: {...createRandomTransaction(2), transactionID: '3071', reportID: 'other_report'},
+        };
+        const allReports = {[`${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`]: sourceReport, [`${ONYXKEYS.COLLECTION.REPORT}${sourceChatReport.reportID}`]: sourceChatReport};
+
+        // When the selection is bulk duplicated from Search
+        const {result} = renderHookWithProvider(() => useBulkDuplicateAction({selectedTransactionsKeys: ['3070', '3071'], allTransactions, allReports, searchData: undefined}));
+        await waitFor(() => expect(result.current).toBeDefined());
+        await act(async () => {
+            await result.current();
+        });
+
+        // Then the copies keep the default workspace routing, as the report view does for the same selection
+        expect(bulkDuplicateExpenses).toHaveBeenCalledWith(expect.objectContaining({targetReport: expect.objectContaining({reportID: defaultPolicyExpenseChat.reportID})}));
+    });
+
+    it('should send Search copies to the default workspace chat when the source workspace chat is archived', async () => {
+        // Given two expenses selected on Search on one report whose workspace chat is archived
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${sourceChatReport.reportID}`, {private_isArchived: new Date().toISOString()});
+        const allTransactions = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3080`]: {...createRandomTransaction(1), transactionID: '3080', reportID: sourceReport.reportID},
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3081`]: {...createRandomTransaction(2), transactionID: '3081', reportID: sourceReport.reportID},
+        };
+        const allReports = {[`${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`]: sourceReport, [`${ONYXKEYS.COLLECTION.REPORT}${sourceChatReport.reportID}`]: sourceChatReport};
+
+        // When the selection is bulk duplicated from Search
+        const {result} = renderHookWithProvider(() => useBulkDuplicateAction({selectedTransactionsKeys: ['3080', '3081'], allTransactions, allReports, searchData: undefined}));
+        await waitFor(() => expect(result.current).toBeDefined());
+        await act(async () => {
+            await result.current();
+        });
+
+        // Then the copies go to the default workspace chat, since an archived workspace can't take new expenses
+        expect(bulkDuplicateExpenses).toHaveBeenCalledWith(expect.objectContaining({targetReport: expect.objectContaining({reportID: defaultPolicyExpenseChat.reportID})}));
+    });
+
     it('should fall back to the default workspace chat when a selected expense is not on the source report', async () => {
         // Given a selection where one expense lives on a different report
         const allTransactions = {

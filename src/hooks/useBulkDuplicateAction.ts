@@ -83,7 +83,7 @@ function useBulkDuplicateAction({
     // Without a viewed report (Search), use the one report every selected expense is on, so the copies follow the same rule as a report view and the single-expense duplicate
     const selectedReportIDs = new Set(selectedTransactionsKeys.map((transactionID) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]?.reportID));
     const sourceReport = viewedReport ?? (selectedReportIDs.size === 1 ? getReport([...selectedReportIDs].at(0)) : undefined);
-    const sourceChatReport = viewedChatReport ?? getReport(sourceReport?.chatReportID);
+    const sourceChatReport = viewedChatReport ?? getReport(sourceReport?.chatReportID ?? sourceReport?.parentReportID);
     const [sourceReportPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(sourceReport?.policyID)}`);
     const sourcePolicy = viewedPolicy ?? sourceReportPolicy;
     const isSourceReportArchived = useReportIsArchived(sourceReport?.reportID);

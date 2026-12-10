@@ -3309,13 +3309,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     value: CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE,
                     sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_ACTIONS_DUPLICATE_EXPENSE,
                     shouldCloseModalOnSelect: true,
-                    onSelected: () => {
-                        if (defaultExpensePolicy && shouldRestrictUserBillableActions(defaultExpensePolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
-                            Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(defaultExpensePolicy.id));
-                            return;
-                        }
-                        invokeDuplicateHandler();
-                    },
+                    // The duplicate handler checks billing on the workspace the copies actually go to
+                    onSelected: invokeDuplicateHandler,
                 });
             }
 
@@ -3668,10 +3663,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_ACTIONS_DUPLICATE_EXPENSE,
                 shouldCloseModalOnSelect: true,
                 onSelected: () => {
-                    if (defaultExpensePolicy && shouldRestrictUserBillableActions(defaultExpensePolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
-                        Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(defaultExpensePolicy.id));
-                        return;
-                    }
+                    // The duplicate handler checks billing on the workspace the copies actually go to, which may not be the default
                     if (exceedsBulkDuplicateLimit) {
                         showConfirmModal({
                             title: translate('common.duplicateExpense'),
@@ -3799,7 +3791,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         allTransactions,
         transactions,
         isBetaEnabled,
-        defaultExpensePolicy,
         expensifyCardStatementSelection,
         exportExpensifyCardStatementPDF,
         personalDetails,
