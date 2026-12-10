@@ -696,7 +696,8 @@ function buildDuplicateTransactionParams(
         convertedAmount: undefined,
         originalAmount: undefined,
         actionableWhisperReportActionID: undefined,
-        attendees: transactionDetails?.attendees as Attendee[] | undefined,
+        // Expenses created before the self-attendee fix can hold a blank attendee, which RequestMoney rejects with 666, so it isn't copied
+        attendees: (transactionDetails?.attendees as Attendee[] | undefined)?.filter((attendee) => !!attendee.displayName),
         comment: Parser.htmlToMarkdown(transactionDetails?.comment ?? '', {accountIDToName}),
         created: format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
         customUnitRateID: transaction.comment?.customUnit?.customUnitRateID,

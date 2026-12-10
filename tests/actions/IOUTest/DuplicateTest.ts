@@ -1954,6 +1954,64 @@ describe('actions/Duplicate', () => {
             expect(duplicatedTransaction?.transactionID).not.toBe(mockCashExpenseTransaction.transactionID);
         });
 
+        it('drops a blank attendee so RequestMoney does not reject the duplicate', async () => {
+            // Given an expense whose stored attendees hold the blank self-attendee older app versions wrote, next to a real attendee
+            const {waypoints, ...restOfComment} = mockTransaction.comment ?? {};
+            const transactionWithBlankAttendee = {
+                ...mockTransaction,
+                amount: mockTransaction.amount * -1,
+                comment: {
+                    ...restOfComment,
+                    attendees: [
+                        {email: '', displayName: '', avatarUrl: ''},
+                        {email: RORY_EMAIL, displayName: 'Rory', avatarUrl: ''},
+                    ],
+                },
+            };
+
+            // When it is duplicated
+            duplicateExpenseTransaction({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                transaction: transactionWithBlankAttendee,
+                optimisticChatReportID: mockOptimisticChatReportID,
+                optimisticIOUReportID: mockOptimisticIOUReportID,
+                isASAPSubmitBetaEnabled: mockIsASAPSubmitBetaEnabled,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                customUnitPolicyID: '',
+                targetPolicy: mockPolicy,
+                targetPolicyCategories: fakePolicyCategories,
+                targetReport: policyExpenseChat,
+                existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
+                personalDetails: mockPersonalDetails,
+                recentWaypoints,
+                targetPolicyTags,
+                policyTagList: targetPolicyTags ?? {},
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                rules: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then RequestMoney only gets the real attendee, because the API rejects the blank one with 666
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.REQUEST_MONEY,
+                expect.objectContaining({attendees: JSON.stringify([{avatarUrl: '', displayName: 'Rory', email: RORY_EMAIL}])}),
+                expect.anything(),
+            );
+        });
+
         it('should add the duplicate to the open expense report passed as targetReport', async () => {
             // Given an open expense report on a workspace, while the workspace chat points at a different report
             const sourcePolicy: Policy = {...createRandomPolicy(42), type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.USER, pendingAction: null, autoReporting: false};
