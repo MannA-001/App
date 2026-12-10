@@ -3788,6 +3788,11 @@ function saveReportDraft(reportID: string, report: Report) {
     return Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportID}`, report);
 }
 
+/** Stores the user's self DM ID, e.g. when the server says the optimistic self DM is replaced by the one it already has */
+function setSelfDMReportID(reportID: string) {
+    Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, reportID);
+}
+
 /**
  * Saves the comment left by the user as they are typing. By saving this data the user can switch between chats, close
  * tab, refresh etc without worrying about loosing what they typed out.
@@ -10246,6 +10251,7 @@ export {
     savePrivateNotesDraft,
     saveReportActionDraft,
     saveReportDraftComment,
+    setSelfDMReportID,
     searchInServer,
     searchUserInServer,
     setDeleteTransactionNavigateBackUrl,

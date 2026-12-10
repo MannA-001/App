@@ -393,6 +393,42 @@ describe('Middleware', () => {
             TestHelper.assertFormDataMatchesObject(createMock<OnyxReport>({reportID: '1234'}), {entries: () => Array.from(openReportFormData.entries())});
         });
 
+        test('points the stored self DM ID at the preexisting self DM as soon as the server maps the optimistic one', async () => {
+            // Given the client stored an optimistic self DM, because the real one wasn't loaded locally
+            await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, '1234');
+            Request.addMiddleware(handleUnusedOptimisticID);
+            SequentialQueue.push({command: 'TrackExpense', data: {authToken: 'testToken', optimisticReportID: '1234'}, requestIndex: 6});
+
+            // When the server answers that the user already has a self DM
+            fetchMock.mockAPICommand('TrackExpense', () => ({
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}1234`, value: {preexistingReportID: '5555'}}],
+            }));
+            SequentialQueue.unpause();
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // Then later expenses go to the real self DM instead of the optimistic one the server doesn't have
+            expect(await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID)).toBe('5555');
+        });
+
+        test('keeps the stored self DM ID when the server maps a different optimistic report', async () => {
+            // Given the client knows the user's self DM
+            await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, '100');
+            Request.addMiddleware(handleUnusedOptimisticID);
+            SequentialQueue.push({command: 'OpenReport', data: {authToken: 'testToken', reportID: '101'}, requestIndex: 7});
+
+            // When the server maps another optimistic report, like a thread under the self DM, to an existing one
+            fetchMock.mockAPICommand('OpenReport', () => ({
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}101`, value: {preexistingReportID: '102'}}],
+            }));
+            SequentialQueue.unpause();
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // Then the stored self DM ID still names the self DM
+            expect(await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID)).toBe('100');
+        });
+
         test('Request with preexistingReportID', async () => {
             Request.addMiddleware(handleUnusedOptimisticID);
             const requests = [

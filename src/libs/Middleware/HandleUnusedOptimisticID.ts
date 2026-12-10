@@ -1,8 +1,9 @@
-import {prepareOnyxDataForCleanUpOptimisticParticipants} from '@libs/actions/Report';
+import {prepareOnyxDataForCleanUpOptimisticParticipants, setSelfDMReportID} from '@libs/actions/Report';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import deepReplaceKeysAndValues from '@libs/deepReplaceKeysAndValues';
 import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
 import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
+import {findSelfDMReportID} from '@libs/ReportUtils';
 import type {Middleware} from '@libs/Request';
 
 import * as PersistedRequests from '@userActions/PersistedRequests';
@@ -121,6 +122,12 @@ const handleUnusedOptimisticID: Middleware = (requestResponse, request, isFromSe
                 continue;
             }
             const oldReportID = key.slice(key.lastIndexOf(ONYXKEYS.COLLECTION.REPORT) + ONYXKEYS.COLLECTION.REPORT.length);
+
+            // Requests made after this point aren't remapped below, and the response data that removes the optimistic self DM
+            // waits for the queue to finish, so the stored self DM ID has to move now or new expenses are sent to a report the server doesn't have
+            if (oldReportID === findSelfDMReportID()) {
+                setSelfDMReportID(preexistingReportID);
+            }
 
             if (isCreatingNewReport && currentRequestReportID === oldReportID) {
                 // move optimistic data to preexisting reportID, so it'll be cleaned up after preexisting report is returned successfully

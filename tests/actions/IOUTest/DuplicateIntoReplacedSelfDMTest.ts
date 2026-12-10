@@ -108,6 +108,9 @@ describe('duplicating unreported expenses after the server replaced the optimist
         // Like the real server, TrackExpense with a new optimistic self DM answers with the user's existing self DM as preexistingReportID
         mockFetch.mockAPICommand(WRITE_COMMANDS.TRACK_EXPENSE, (params: TrackExpenseRequest) => {
             trackRequests.push({chatReportID: params.chatReportID, optimisticReportID: params.optimisticReportID});
+            if (params.chatReportID && params.chatReportID !== EXISTING_SELF_DM_ID) {
+                return {jsonCode: 404, message: 'Report not found.'};
+            }
             if (!params.optimisticReportID || params.optimisticReportID === EXISTING_SELF_DM_ID) {
                 return {onyxData: []};
             }
@@ -158,7 +161,6 @@ describe('duplicating unreported expenses after the server replaced the optimist
                 ...createRandomReportAction(2),
                 actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                 actorAccountID: RORY_ACCOUNT_ID,
-                originalMessage: {IOUTransactionID: otherExpense.transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.TRACK, amount: 100, currency: CONST.CURRENCY.USD},
             },
             transaction: otherExpense,
             personalDetails: {},
@@ -175,7 +177,47 @@ describe('duplicating unreported expenses after the server replaced the optimist
         // Then no copy is sent to the replaced optimistic self DM, which the server answers with a 404
         expect(trackRequests).toHaveLength(2);
         for (const request of trackRequests) {
-            expect([request.chatReportID, request.optimisticReportID]).not.toContain(replacedSelfDMReportID);
+            expect(request.chatReportID).toBe(EXISTING_SELF_DM_ID);
+            expect(request.optimisticReportID).toBeUndefined();
         }
+    });
+
+    it('sends duplicates made while the first batch is still sending to a self DM the server has', async () => {
+        const makeUnreported = (index: number): Transaction => ({
+            ...createRandomTransaction(index),
+            reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+            amount: -100 * (index + 1),
+            currency: CONST.CURRENCY.USD,
+        });
+        let releaseHeldRequest: (() => void) | undefined;
+        let fetchCount = 0;
+        global.fetch = (...args: Parameters<typeof fetch>) => {
+            fetchCount += 1;
+            if (fetchCount !== 2) {
+                return mockFetch(...args);
+            }
+            return new Promise<Response>((resolve) => {
+                releaseHeldRequest = () => resolve(mockFetch(...args));
+            });
+        };
+
+        // Given the user duplicated two unreported expenses while their self DM wasn't loaded, and the server mapped the optimistic self DM
+        // in its first answer while the second copy is still being sent, so that answer's report data waits for the queue to finish
+        duplicate([makeUnreported(1), makeUnreported(2)]);
+        await waitForBatchedUpdates();
+        const replacedSelfDMReportID = trackRequests.at(0)?.optimisticReportID;
+        expect(releaseHeldRequest).toBeDefined();
+
+        // When they duplicate another expense before the queue finishes
+        duplicate([makeUnreported(3)]);
+        await waitForBatchedUpdates();
+        releaseHeldRequest?.();
+        await waitForBatchedUpdates();
+
+        // Then the new copy isn't sent to the optimistic self DM, which the server answers with a 404
+        const lateRequest = trackRequests.at(2);
+        expect(lateRequest).toBeDefined();
+        expect(lateRequest?.chatReportID).not.toBe(replacedSelfDMReportID);
+        expect(lateRequest?.optimisticReportID).not.toBe(replacedSelfDMReportID);
     });
 });
