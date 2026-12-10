@@ -58,9 +58,9 @@ function useBulkDuplicateAction({
     allReports,
     searchData,
     onAfterDuplicate,
-    sourceReport,
-    sourceChatReport,
-    sourcePolicy,
+    sourceReport: viewedReport,
+    sourceChatReport: viewedChatReport,
+    sourcePolicy: viewedPolicy,
 }: UseBulkDuplicateActionParams) {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {accountID, login: currentUserLogin, localCurrencyCode} = currentUserPersonalDetails;
@@ -76,6 +76,16 @@ function useBulkDuplicateAction({
 
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+
+    const getReport = (reportID: string | undefined) =>
+        reportID ? ((searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] as Report | undefined) ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]) : undefined;
+
+    // Without a viewed report (Search), use the one report every selected expense is on, so the copies follow the same rule as a report view and the single-expense duplicate
+    const selectedReportIDs = new Set(selectedTransactionsKeys.map((transactionID) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]?.reportID));
+    const sourceReport = viewedReport ?? (selectedReportIDs.size === 1 ? getReport([...selectedReportIDs].at(0)) : undefined);
+    const sourceChatReport = viewedChatReport ?? getReport(sourceReport?.chatReportID);
+    const [sourceReportPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(sourceReport?.policyID)}`);
+    const sourcePolicy = viewedPolicy ?? sourceReportPolicy;
     const isSourceReportArchived = useReportIsArchived(sourceReport?.reportID);
     const isSourceChatReportArchived = useReportIsArchived(sourceChatReport?.reportID);
 
@@ -106,8 +116,7 @@ function useBulkDuplicateAction({
         if (!reportID) {
             continue;
         }
-        const report = (searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] as Report | undefined) ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-        sourcePolicyIDMap[transactionID] = report?.policyID;
+        sourcePolicyIDMap[transactionID] = getReport(reportID)?.policyID;
     }
 
     const policyTagList = useMoneyRequestPolicyTagsForReport({report: duplicateTargetReport, currentUserAccountID: accountID});

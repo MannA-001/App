@@ -1385,6 +1385,40 @@ describe('useBulkDuplicateAction - source report target', () => {
         );
     });
 
+    it('should keep Search copies on the report every selected expense is on when it can accept them', async () => {
+        // Given two expenses on one open report of a workspace that is not the default, selected on Search, which passes no source report
+        const allTransactions = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3050`]: {...createRandomTransaction(1), transactionID: '3050', reportID: sourceReport.reportID},
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3051`]: {...createRandomTransaction(2), transactionID: '3051', reportID: sourceReport.reportID},
+        };
+        const allReports = {
+            [`${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`]: sourceReport,
+            [`${ONYXKEYS.COLLECTION.REPORT}${sourceChatReport.reportID}`]: sourceChatReport,
+        };
+
+        // When the selection is bulk duplicated from Search
+        const {result} = renderHookWithProvider(() =>
+            useBulkDuplicateAction({
+                selectedTransactionsKeys: ['3050', '3051'],
+                allTransactions,
+                allReports,
+                searchData: undefined,
+            }),
+        );
+        await waitFor(() => expect(result.current).toBeDefined());
+        await act(async () => {
+            await result.current();
+        });
+
+        // Then the copies stay on that report and its workspace, the same target the report view and the single-expense duplicate use
+        expect(bulkDuplicateExpenses).toHaveBeenCalledWith(
+            expect.objectContaining({
+                targetReport: expect.objectContaining({reportID: sourceReport.reportID}),
+                targetPolicy: expect.objectContaining({id: sourcePolicy.id}),
+            }),
+        );
+    });
+
     it('should fall back to the default workspace chat when a selected expense is not on the source report', async () => {
         // Given a selection where one expense lives on a different report
         const allTransactions = {
