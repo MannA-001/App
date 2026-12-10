@@ -537,6 +537,16 @@ describe('WorkspaceUpgrade', () => {
         expect(screen.getByText(TestHelper.translateLocal('common.upgrade'))).toBeOnTheScreen();
         expect(screen.queryByLabelText(TestHelper.translateLocal('common.back'))).not.toBeOnTheScreen();
 
+        // When the upgrade fails and its failure data puts the workspace back on Collect
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {type: policy.type});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the intro and its back button return, so the user can still leave without upgrading
+        expect(screen.getByTestId('upgrade-button')).toBeOnTheScreen();
+        expect(screen.getByLabelText(TestHelper.translateLocal('common.back'))).toBeOnTheScreen();
+
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
