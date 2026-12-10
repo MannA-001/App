@@ -19,6 +19,7 @@ import type {MockFetch} from '../../utils/TestHelper';
 import createRandomReportAction from '../../utils/collections/reportActions';
 import {createRandomReport} from '../../utils/collections/reports';
 import createRandomTransaction from '../../utils/collections/transaction';
+import getOnyxValue from '../../utils/getOnyxValue';
 import initCurrencyListContext from '../../utils/initCurrencyListContext';
 import * as TestHelper from '../../utils/TestHelper';
 import {formatPhoneNumber, getCurrencyDecimalsLocal} from '../../utils/TestHelper';
@@ -219,5 +220,8 @@ describe('duplicating unreported expenses after the server replaced the optimist
         expect(lateRequest).toBeDefined();
         expect(lateRequest?.chatReportID).not.toBe(replacedSelfDMReportID);
         expect(lateRequest?.optimisticReportID).not.toBe(replacedSelfDMReportID);
+
+        // And once everything is sent, the stored self DM ID names the real self DM
+        expect(await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID)).toBe(EXISTING_SELF_DM_ID);
     });
 });
