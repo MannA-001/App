@@ -59,6 +59,14 @@ async function renderScreen() {
 
 describe('Native TextInput with disableKeyboard - app going to the background', () => {
     beforeEach(() => {
+        // TextInput.State sends a native focus or blur command after updating its focus state, which the Jest mock can't receive
+        const consoleError = console.error;
+        jest.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+            if (String(args.at(0)).includes('dispatchCommand was called with a ref')) {
+                return;
+            }
+            consoleError(...args);
+        });
         appStateListeners.length = 0;
         jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
             appStateListeners.push(listener);
@@ -67,6 +75,8 @@ describe('Native TextInput with disableKeyboard - app going to the background', 
     });
 
     afterEach(() => {
+        // TextInput.State is shared by the whole test file, so the next test must not start with this one's input focused
+        RNTextInput.State.blurTextInput(RNTextInput.State.currentlyFocusedInput());
         jest.restoreAllMocks();
     });
 
