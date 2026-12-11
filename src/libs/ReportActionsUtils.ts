@@ -4171,6 +4171,14 @@ function getWorkspaceFrequencyUpdateMessage(translate: LocalizedTranslate, actio
     return translate('workspaceActions.updatedWorkspaceFrequencyAction', oldFrequencyTranslation, newFrequencyTranslation);
 }
 
+/** Older stored category actions can carry a numeric-looking name (e.g. "2024") as a number; any other non-string isn't a name, so callers fall back to the stored text */
+function getCategoryNameFromAction(name: unknown): string | undefined {
+    if (typeof name === 'number' && Number.isFinite(name)) {
+        return String(name);
+    }
+    return typeof name === 'string' ? name : undefined;
+}
+
 /**
  * Builds the message for a category visibility change, e.g. "set Bob Sterling to only see the "Meals" and "Fuel" categories".
  * Lists that are too long to read inline show a count, and when shouldShowFullList is true (the action is shown at the top of its thread),
@@ -4188,8 +4196,13 @@ function getCategoryVisibilityUpdateMessage(
         return undefined;
     }
 
+    const validCategoryNames = categoryNames.map((name) => getCategoryNameFromAction(name));
+    if (validCategoryNames.some((name) => name === undefined)) {
+        return undefined;
+    }
+
     const maxListedItems = CONST.POLICY.CATEGORY_VISIBILITY.MAX_LISTED_ITEMS;
-    const getQuotedCategoryNames = () => categoryNames.map((name) => translate('workspaceActions.quotedCategoryName', getDecodedCategoryName(name)));
+    const getQuotedCategoryNames = () => validCategoryNames.map((name) => translate('workspaceActions.quotedCategoryName', getDecodedCategoryName(name ?? '')));
     const getMemberNames = () => {
         const hiddenTranslation = translate('common.hidden');
         return accountIDs.map((accountID) => getDisplayNameForParticipant({accountID, personalDetailsData: personalDetails, formatPhoneNumber, hiddenTranslation}));
@@ -4254,7 +4267,10 @@ function getWorkspaceCategoryUpdateMessage(
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME)
             ? getOriginalMessage(action)
             : undefined;
-    const {categoryName, oldValue, newName, oldName, updatedField, newValue, currency} = categoryOriginalMessage ?? {};
+    const {oldValue, updatedField, newValue, currency} = categoryOriginalMessage ?? {};
+    const categoryName = getCategoryNameFromAction(categoryOriginalMessage?.categoryName);
+    const oldName = getCategoryNameFromAction(categoryOriginalMessage?.oldName);
+    const newName = getCategoryNameFromAction(categoryOriginalMessage?.newName);
 
     const decodedOptionName = getDecodedCategoryName(categoryName ?? '');
 
@@ -4941,8 +4957,9 @@ function formatTax(taxName?: string, taxPercentage?: string): string {
 }
 
 function getCategoryTaxRateMessage(translate: LocalizedTranslate, action: ReportAction): string {
-    const {categoryName, oldTaxName, oldTaxPercentage, newTaxName, newTaxPercentage} =
-        (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY_TAX_RATE) ? getOriginalMessage(action) : undefined) ?? {};
+    const taxRateOriginalMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY_TAX_RATE) ? getOriginalMessage(action) : undefined;
+    const {oldTaxName, oldTaxPercentage, newTaxName, newTaxPercentage} = taxRateOriginalMessage ?? {};
+    const categoryName = getCategoryNameFromAction(taxRateOriginalMessage?.categoryName);
 
     if (!categoryName || !newTaxName || !oldTaxName) {
         return getReportActionText(action);

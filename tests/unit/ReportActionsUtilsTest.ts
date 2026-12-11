@@ -10069,6 +10069,110 @@ describe('ReportActionsUtils', () => {
             expect(actual).toBe('changed the "Advertising" category description to not required (previously required)');
         });
 
+        describe('numeric category names in stored actions', () => {
+            it('should render a rename whose old and new names are numbers', () => {
+                // Given a stored rename action whose names arrived as numbers
+                const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME> = {
+                    reportActionID: '1',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME,
+                    created: '',
+                    // @ts-expect-error -- the payload breaks the string types on purpose, like older stored actions do
+                    originalMessage: {oldName: 2024, newName: 2025},
+                };
+
+                // When the message is built, as it is while the report renders
+                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+
+                // Then it reads like any other rename instead of throwing and crashing the report
+                expect(actual).toBe('renamed the category "2024" to "2025"');
+            });
+
+            it('should render an added category whose name is a number', () => {
+                // Given a stored add-category action whose name arrived as a number
+                const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY> = {
+                    reportActionID: '1',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY,
+                    created: '',
+                    // @ts-expect-error -- the payload breaks the string types on purpose, like older stored actions do
+                    originalMessage: {categoryName: 2024},
+                };
+
+                // When the message is built
+                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+
+                // Then the name is shown, because every category branch decodes the same field
+                expect(actual).toBe('added the category "2024"');
+            });
+
+            it('should render a category tax rate change whose category name is a number', () => {
+                // Given a stored tax-rate action, which is formatted outside getWorkspaceCategoryUpdateMessage, with a numeric category name
+                const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY_TAX_RATE> = {
+                    reportActionID: '1',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY_TAX_RATE,
+                    created: '',
+                    // @ts-expect-error -- the payload breaks the string types on purpose, like older stored actions do
+                    originalMessage: {categoryName: 2024, oldTaxName: 'Exempt', oldTaxPercentage: '0%', newTaxName: 'VAT', newTaxPercentage: '20%'},
+                };
+
+                // When the message is built
+                const actual = ReportActionsUtils.getCategoryTaxRateMessage(translateLocal, action);
+
+                // Then it renders too, so the fix covers every caller of the shared decoder, not only the rename branch
+                expect(actual).toContain('changed the "2024" category default tax rate');
+            });
+
+            it('should render a rename to or from a category named 0', () => {
+                // Given a stored rename whose old name is the number 0, which is falsy but still a real name
+                const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME> = {
+                    reportActionID: '1',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME,
+                    created: '',
+                    // @ts-expect-error -- the payload breaks the string types on purpose, like older stored actions do
+                    originalMessage: {oldName: 0, newName: 1},
+                };
+
+                // When the message is built
+                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+
+                // Then the rename is shown instead of being skipped as if the name were missing
+                expect(actual).toBe('renamed the category "0" to "1"');
+            });
+
+            it('should fall back to the stored message text when a name is neither a string nor a number', () => {
+                // Given a stored rename whose old name is an object, which can't be shown as a category name
+                const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME> = {
+                    reportActionID: '1',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME,
+                    created: '',
+                    // @ts-expect-error -- the payload breaks the string types on purpose, like a malformed stored action
+                    originalMessage: {oldName: {name: 'Travel'}, newName: true},
+                    message: [{type: 'COMMENT', html: 'renamed the category "Travel" to "Trips"', text: 'renamed the category "Travel" to "Trips"'}],
+                };
+
+                // When the message is built
+                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+
+                // Then the stored text is shown instead of "[object Object]" or "true"
+                expect(actual).toBe('renamed the category "Travel" to "Trips"');
+            });
+
+            it('should still decode HTML-encoded string names', () => {
+                // Given a rename action with HTML-encoded string names, the normal payload
+                const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME> = {
+                    reportActionID: '1',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME,
+                    created: '',
+                    originalMessage: {oldName: 'Food &amp; Drink', newName: 'Meals &amp; Drinks'},
+                };
+
+                // When the message is built
+                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+
+                // Then the names are still decoded for display
+                expect(actual).toBe('renamed the category "Food & Drink" to "Meals & Drinks"');
+            });
+        });
+
         describe('category visibility', () => {
             const BOB_ACCOUNT_ID = 1;
             const CATHY_ACCOUNT_ID = 2;
@@ -10126,6 +10230,41 @@ describe('ReportActionsUtils', () => {
                 const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
                 // Then it uses "changed" and the singular category wording
+                expect(actual).toBe('changed Bob Sterling to only see the "Meals" category');
+            });
+
+            it('quotes a category whose name is stored as a number', () => {
+                // Given an older stored visibility action whose category name arrived as a number
+                const action = buildSetCategoryVisibilityAction({
+                    // @ts-expect-error -- the payload breaks the string types on purpose, like older stored actions do
+                    categoryNames: [2024],
+                    accountIDs: [BOB_ACCOUNT_ID],
+                    hadRestriction: true,
+                    reason: CONST.POLICY.CATEGORY_VISIBILITY.REASON.SET_BY_ADMIN,
+                });
+
+                // When the message is built
+                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+
+                // Then the name is shown, because the visibility message decodes each name the same way
+                expect(actual).toBe('changed Bob Sterling to only see the "2024" category');
+            });
+
+            it('falls back to the stored message text when a category name is neither a string nor a number', () => {
+                // Given a stored visibility action with a malformed category name
+                const action = buildSetCategoryVisibilityAction({
+                    // @ts-expect-error -- the payload breaks the string types on purpose, like a malformed stored action
+                    categoryNames: [{name: 'Meals'}],
+                    accountIDs: [BOB_ACCOUNT_ID],
+                    hadRestriction: true,
+                    reason: CONST.POLICY.CATEGORY_VISIBILITY.REASON.SET_BY_ADMIN,
+                });
+                action.message = [{type: 'COMMENT', html: 'changed Bob Sterling to only see the "Meals" category', text: 'changed Bob Sterling to only see the "Meals" category'}];
+
+                // When the message is built
+                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+
+                // Then the stored text is shown instead of an empty "" category
                 expect(actual).toBe('changed Bob Sterling to only see the "Meals" category');
             });
 
