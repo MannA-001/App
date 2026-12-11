@@ -1,4 +1,5 @@
 import {openDraftWorkspaceRequest} from '@libs/actions/Policy/Policy';
+import {isGroupPolicy} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
@@ -24,14 +25,25 @@ function useLoadPolicyDistanceRates(policy: OnyxEntry<Policy>, isDistanceRequest
     });
     const policyID = policy?.id;
     const hasCustomUnits = !!policy?.customUnits;
+    // Only workspaces own distance rates; a P2P expense's personal policy never has them
+    const isWorkspace = isGroupPolicy(policy);
 
     useEffect(() => {
-        if (isOffline || !isDistanceRequest || isTrackExpense || !policyID || policyID === CONST.POLICY.ID_FAKE || hasCustomUnits || requestedPolicyIDRef.current === policyID) {
+        if (
+            isOffline ||
+            !isDistanceRequest ||
+            isTrackExpense ||
+            !isWorkspace ||
+            !policyID ||
+            policyID === CONST.POLICY.ID_FAKE ||
+            hasCustomUnits ||
+            requestedPolicyIDRef.current === policyID
+        ) {
             return;
         }
         requestedPolicyIDRef.current = policyID;
         openDraftWorkspaceRequest(policyID);
-    }, [isOffline, isDistanceRequest, isTrackExpense, policyID, hasCustomUnits]);
+    }, [isOffline, isDistanceRequest, isTrackExpense, isWorkspace, policyID, hasCustomUnits]);
 }
 
 export default useLoadPolicyDistanceRates;

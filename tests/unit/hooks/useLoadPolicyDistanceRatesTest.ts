@@ -101,6 +101,8 @@ describe('useLoadPolicyDistanceRates', () => {
         ['the expense is not a distance request', makePolicy('policyC', undefined), false, false],
         ['the expense is a track expense', makePolicy('policyC', undefined), true, true],
         ['the policy is the fake policy', makePolicy(CONST.POLICY.ID_FAKE, undefined), true, false],
+        // A P2P distance expense sits on the payee's personal policy, which never has customUnits; its rate is not a workspace rate
+        ['the policy is a personal policy', {...makePolicy('personalPolicy', undefined), type: CONST.POLICY.TYPE.PERSONAL}, true, false],
     ])('does not request when %s', (_, policy, isDistanceRequest, isTrackExpense) => {
         // Given a state that does not need workspace distance rates fetched
         // When the hook renders
