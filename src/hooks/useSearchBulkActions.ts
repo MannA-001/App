@@ -3710,8 +3710,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         }
         if (canShowDeleteAction && !isFirstTransactionPerDiemSplit) {
             options.push(deleteOption);
-        } else if (canShowDeleteAction && shouldShowEditSplitOnDeleteAction && firstTransactionID) {
+        } else if (canShowDeleteAction && shouldShowEditSplitOnDeleteAction && !isExpenseReportType && firstTransactionID) {
             // A per diem split is removed through the edit splits flow, so offer it in place of Delete, like the report view does.
+            // On the Reports tab Delete removes the whole report, so it never becomes Edit splits there.
             options.push({
                 ...deleteOption,
                 icon: expensifyIcons.ArrowSplit,

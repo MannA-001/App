@@ -599,4 +599,45 @@ describe('useSearchBulkActions - delete unreported expenses', () => {
         expect(splitCall?.at(0)).toEqual(expect.objectContaining({transactionID: CHILD_IDS[0]}));
         expect(splitCall?.at(-1)).toEqual({navigateToEditSplitExpense: true});
     });
+
+    it('does not offer Edit splits on the Reports tab, where Delete removes the whole report', async () => {
+        const REPORT_ID = 'per-diem-report-1';
+        const ORIGINAL_ID = 'per-diem-original-1';
+        const CHILD_IDS = ['per-diem-child-1', 'per-diem-child-2', 'per-diem-child-3'];
+
+        // Given: a per diem expense split into 3 expenses on an expense report. Per diem splits
+        // can't be deleted directly, so their delete goes through the edit splits flow (#103802).
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${ORIGINAL_ID}`, {
+            transactionID: ORIGINAL_ID,
+            reportID: CONST.REPORT.SPLIT_REPORT_ID,
+            iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+            amount: -300,
+            currency: 'USD',
+            comment: {},
+        });
+        for (const childID of CHILD_IDS) {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${childID}`, {
+                transactionID: childID,
+                reportID: REPORT_ID,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+                amount: -100,
+                currency: 'USD',
+                comment: {originalTransactionID: ORIGINAL_ID, source: CONST.IOU.TYPE.SPLIT},
+            });
+        }
+        mockSelectedTransactions = {
+            [CHILD_IDS[0]]: makeSelectedTransaction({reportID: REPORT_ID, canSplit: true, hasBeenSplit: true}),
+        };
+        mockShouldShowDeleteOption = true;
+
+        // When: the same expense is selected on the Reports tab, as the only expense of its report.
+        const {result} = renderHookWithProvider(() => useSearchBulkActions({queryJSON: {...baseQueryJSON, type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}}));
+
+        // Then: the report-level menu doesn't turn into an expense-level Edit splits.
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+        });
+        expect(result.current.headerButtonsOptions.find((o) => o.text === 'iou.editSplits')).toBeUndefined();
+    });
 });
