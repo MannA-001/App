@@ -1,4 +1,4 @@
-import {renderHook, waitFor} from '@testing-library/react-native';
+import {act, renderHook, waitFor} from '@testing-library/react-native';
 
 import {CurrentUserPersonalDetailsContext} from '@components/CurrentUserPersonalDetailsProvider';
 
@@ -81,7 +81,7 @@ describe('useShouldShowEnableNotificationsBanner', () => {
 
         // When the user's own comment lands in the chat
         const userComment = buildAction('3', CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, CURRENT_USER_ACCOUNT_ID);
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${CONCIERGE_REPORT_ID}`, {[userComment.reportActionID]: userComment});
+        await act(() => Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${CONCIERGE_REPORT_ID}`, {[userComment.reportActionID]: userComment}));
 
         // Then the prompt becomes eligible, since the user now has a response to wait for
         await waitFor(() => expect(result.current).toBe(true));

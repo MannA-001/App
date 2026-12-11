@@ -25,8 +25,8 @@ function useShouldShowEnableNotificationsBanner(report: OnyxEntry<Report>): bool
 
     // Asking about Concierge's responses only makes sense once the user has asked Concierge something.
     const hasSentMessageSelector = (actions: OnyxEntry<ReportActions>) =>
-        isConcierge && Object.values(actions ?? {}).some((action) => isAddCommentAction(action) && action.actorAccountID === currentUserAccountID);
-    const [hasSentMessage = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.reportID}`, {selector: hasSentMessageSelector});
+        Object.values(actions ?? {}).some((action) => isAddCommentAction(action) && action.actorAccountID === currentUserAccountID);
+    const [hasSentMessage = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${isConcierge ? report?.reportID : undefined}`, {selector: hasSentMessageSelector});
 
     useEffect(() => {
         if (!isConcierge || hasDismissed) {
