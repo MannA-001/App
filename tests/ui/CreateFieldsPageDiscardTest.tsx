@@ -17,6 +17,13 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@hooks/useDiscardChangesConfirmation', () => jest.fn(() => ({suppressDiscardPrompt: jest.fn()})));
+// Add field is the bottom screen of its stack, unless a test says otherwise
+let mockBottomRouteKey = 'create';
+jest.mock('@react-navigation/native', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
+    useRoute: () => ({key: 'create', name: 'create'}),
+    useNavigation: () => ({getState: () => ({routes: [{key: mockBottomRouteKey}]})}),
+}));
 jest.mock('@libs/Navigation/Navigation', () => ({
     goBack: jest.fn(),
     navigate: jest.fn(),
@@ -94,6 +101,35 @@ describe('CreateFieldsPage discard prompt', () => {
         const options = getLastDiscardOptions();
         expect(options?.shouldPromptWhenUnfocused).toBe(true);
         expect(options?.getHasUnsavedChanges()).toBe(true);
+    });
+
+    it('leaves the prompt to the screen at the bottom of the stack', async () => {
+        // Given list values in the draft, and a stack whose bottom screen is another step (it guards the draft instead)
+        await Onyx.merge(ONYXKEYS.FORMS.WORKSPACE_REPORT_FIELDS_FORM_DRAFT, {[INPUT_IDS.LIST_VALUES]: ['Sales'], [INPUT_IDS.DISABLED_LIST_VALUES]: [false]});
+        mockBottomRouteKey = 'other';
+
+        // When the page renders
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it stays quiet, so the user is never asked twice
+        expect(getLastDiscardOptions()?.getHasUnsavedChanges()).toBe(false);
+        mockBottomRouteKey = 'create';
+    });
+
+    it('clears the draft when the user picks Discard', async () => {
+        // Given a draft with list values
+        await Onyx.merge(ONYXKEYS.FORMS.WORKSPACE_REPORT_FIELDS_FORM_DRAFT, {[INPUT_IDS.LIST_VALUES]: ['Sales'], [INPUT_IDS.DISABLED_LIST_VALUES]: [false]});
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user confirms Discard
+        await getLastDiscardOptions()?.onConfirm?.();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the discarded values can't come back through a direct link or browser Forward to Add field
+        const draft = await Onyx.get(ONYXKEYS.FORMS.WORKSPACE_REPORT_FIELDS_FORM_DRAFT);
+        expect(draft).toEqual({[INPUT_IDS.NAME]: '', [INPUT_IDS.TYPE]: '', [INPUT_IDS.INITIAL_VALUE]: ''});
     });
 
     it('does not prompt when the admin has entered nothing yet', async () => {

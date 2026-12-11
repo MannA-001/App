@@ -49,6 +49,8 @@ import type {ValueOf} from 'type-fest';
 import React from 'react';
 import {View} from 'react-native';
 
+import useCreateFieldDiscardConfirmation from './useCreateFieldDiscardConfirmation';
+
 type FieldsListValuesPageProps = {
     policy: OnyxEntry<Policy>;
     policyID: string;
@@ -92,6 +94,8 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth} = useResponsiveLayout();
     const [formDraft] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_REPORT_FIELDS_FORM_DRAFT);
+    // After a page refresh this screen opens without Add field below it, so it guards the draft itself
+    useCreateFieldDiscardConfirmation(!reportFieldID);
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
     const {showConfirmModal} = useConfirmModal();
     const {canWrite, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, policyFeature);
