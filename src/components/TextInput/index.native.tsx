@@ -9,7 +9,7 @@ import {AppState, Keyboard} from 'react-native';
 import type {BaseTextInputProps, BaseTextInputRef} from './BaseTextInput/types';
 
 import BaseTextInput from './BaseTextInput';
-import isTextInputRef from './BaseTextInput/isTextInputRef';
+import isTextInputFocused from './BaseTextInput/isTextInputFocused';
 
 function TextInput({ref, navigation, ...props}: BaseTextInputProps) {
     const styles = useThemeStyles();
@@ -27,8 +27,7 @@ function TextInput({ref, navigation, ...props}: BaseTextInputProps) {
         const appStateSubscription = AppState.addEventListener('change', (nextAppState) => {
             // Keyboard.dismiss() blurs whichever input is focused, so only call it when this input owns the focus.
             // Otherwise a date or amount field on the screen would close the keyboard of the field the user is typing in.
-            const isInputFocused = isTextInputRef(inputRef.current) && inputRef.current.isFocused();
-            if (!nextAppState.match(/inactive|background/) || (navigation && !navigation.isFocused()) || !isInputFocused) {
+            if (!nextAppState.match(/inactive|background/) || (navigation && !navigation.isFocused()) || !isTextInputFocused(inputRef)) {
                 return;
             }
 
