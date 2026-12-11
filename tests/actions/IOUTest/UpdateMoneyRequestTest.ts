@@ -4252,7 +4252,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`, transactionThreadReport);
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
             await waitForBatchedUpdates();
-            // eslint-disable-next-line rulesdir/no-multiple-api-calls
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- the spy only captures the optimistic data, it doesn't call the API
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
             const sharedParams = {
                 translate: translateLocal,
@@ -4275,7 +4275,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 violations: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line @typescript-eslint/naming-convention -- the RNVP key name comes from the server
                 parentReportNameValuePairs: {expensify_text_title: titleField},
             };
 

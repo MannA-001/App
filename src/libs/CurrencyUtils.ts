@@ -170,6 +170,24 @@ function convertToDisplayStringWithoutCurrencyEnLocale(
 }
 
 /**
+ * Formats an amount the way the backend writes it into formula report titles: the currency list's symbol directly followed
+ * by the `en` amount, e.g. "S/.25.00" or "CHF25.00". `Intl` writes "PEN 25.00" and "CHF 25.00" instead, so an optimistic
+ * title built with it would differ from the server's. Without a symbol it falls back to the `Intl` format.
+ */
+function convertToFormulaDisplayStringEnLocale(
+    amountInCents: number,
+    currency: string,
+    getCurrencyDecimalsImpl: CurrencyListActionsContextType['getCurrencyDecimals'],
+    getCurrencySymbolImpl: CurrencyListActionsContextType['getCurrencySymbol'] | undefined,
+): string {
+    const symbol = getCurrencySymbolImpl?.(currency);
+    if (!symbol) {
+        return convertToDisplayStringEnLocale(amountInCents, currency, getCurrencyDecimalsImpl);
+    }
+    return `${symbol}${convertToDisplayStringWithoutCurrencyEnLocale(amountInCents, currency, getCurrencyDecimalsImpl)}`;
+}
+
+/**
  * Given the amount in the "cents", convert it to a short string (no decimals) for display in the UI.
  * The backend always handle things in "cents" (subunit equal to 1/100)
  *
@@ -218,6 +236,7 @@ export {
     convertToDisplayStringEnLocale,
     convertAmountToDisplayString,
     convertToDisplayStringWithoutCurrencyEnLocale,
+    convertToFormulaDisplayStringEnLocale,
     convertToDisplayStringWithoutCurrencyForLocale,
     convertToShortDisplayString,
 };

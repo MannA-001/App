@@ -11,7 +11,7 @@ import {addDays, addMonths, endOfDay, endOfMonth, getDay, lastDayOfMonth, parseI
 
 import type {FormulaPart} from './FormulaParser';
 
-import {convertToDisplayStringEnLocale, convertToDisplayStringWithoutCurrencyEnLocale, isValidCurrencyCode} from './CurrencyUtils';
+import {convertToDisplayStringWithoutCurrencyEnLocale, convertToFormulaDisplayStringEnLocale, isValidCurrencyCode} from './CurrencyUtils';
 import {getCurrentUserEmail} from './CurrentUserStore';
 import formatDate from './FormulaDatetime';
 import {extract, FORMULA_PART_TYPES, parse, parsePart} from './FormulaParser';
@@ -426,12 +426,6 @@ function formatAmount(
     }
 
     const absoluteAmount = Math.abs(amount);
-    const formatWithCurrency = (currencyCode: string) => {
-        const symbol = getCurrencySymbol?.(currencyCode);
-        return symbol
-            ? `${symbol}${convertToDisplayStringWithoutCurrencyEnLocale(absoluteAmount, currencyCode, getCurrencyDecimals)}`
-            : convertToDisplayStringEnLocale(absoluteAmount, currencyCode, getCurrencyDecimals);
-    };
 
     try {
         const trimmedCurrency = currency?.trim().toUpperCase();
@@ -453,7 +447,7 @@ function formatAmount(
                 return '';
             }
 
-            return formatWithCurrency(trimmedDisplayCurrency);
+            return convertToFormulaDisplayStringEnLocale(absoluteAmount, trimmedDisplayCurrency, getCurrencyDecimals, getCurrencySymbol);
         }
 
         if (trimmedCurrency) {
@@ -461,7 +455,7 @@ function formatAmount(
             if (!isValidCurrencyCode(trimmedCurrency)) {
                 return '';
             }
-            return formatWithCurrency(trimmedCurrency);
+            return convertToFormulaDisplayStringEnLocale(absoluteAmount, trimmedCurrency, getCurrencyDecimals, getCurrencySymbol);
         }
 
         return convertToDisplayStringWithoutCurrencyEnLocale(absoluteAmount, currency, getCurrencyDecimals);
