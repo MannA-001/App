@@ -8,6 +8,7 @@ import useSearchBulkActions from '@hooks/useSearchBulkActions';
 import {deleteMoneyRequest} from '@libs/actions/IOU/DeleteMoneyRequest';
 import {deleteAppReport} from '@libs/actions/Report';
 import type * as SearchActions from '@libs/actions/Search';
+import initSplitExpense from '@libs/actions/SplitExpenses';
 import type * as SearchUIUtilsModule from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -546,5 +547,56 @@ describe('useSearchBulkActions - delete unreported expenses', () => {
                 }),
             );
         });
+    });
+
+    it('offers Edit splits instead of hiding Delete when one child of a per diem split is selected', async () => {
+        const REPORT_ID = 'per-diem-report-1';
+        const ORIGINAL_ID = 'per-diem-original-1';
+        const CHILD_IDS = ['per-diem-child-1', 'per-diem-child-2', 'per-diem-child-3'];
+
+        // Given: a per diem expense split into 3 expenses on an expense report. Per diem splits
+        // can't be deleted directly, so their delete goes through the edit splits flow (#103802).
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${ORIGINAL_ID}`, {
+            transactionID: ORIGINAL_ID,
+            reportID: CONST.REPORT.SPLIT_REPORT_ID,
+            iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+            amount: -300,
+            currency: 'USD',
+            comment: {},
+        });
+        for (const childID of CHILD_IDS) {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${childID}`, {
+                transactionID: childID,
+                reportID: REPORT_ID,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+                amount: -100,
+                currency: 'USD',
+                comment: {originalTransactionID: ORIGINAL_ID, source: CONST.IOU.TYPE.SPLIT},
+            });
+        }
+        mockSelectedTransactions = {
+            [CHILD_IDS[0]]: makeSelectedTransaction({reportID: REPORT_ID, canSplit: true, hasBeenSplit: true}),
+        };
+        mockShouldShowDeleteOption = true;
+
+        // When: the user opens More on the Spend bulk action bar with that one child selected.
+        const {result} = renderHookWithProvider(() => useSearchBulkActions({queryJSON: baseQueryJSON}));
+
+        // Then: More offers Edit splits, like the report view does for the same expense.
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.find((o) => o.text === 'iou.editSplits')).toBeDefined();
+        });
+
+        // When: the user picks Edit splits.
+        act(() => {
+            result.current.headerButtonsOptions.find((o) => o.text === 'iou.editSplits')?.onSelected?.();
+        });
+
+        // Then: the edit splits flow opens for that child without a delete confirmation.
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        const splitCall = jest.mocked(initSplitExpense).mock.calls.at(0);
+        expect(splitCall?.at(0)).toEqual(expect.objectContaining({transactionID: CHILD_IDS[0]}));
+        expect(splitCall?.at(-1)).toEqual({navigateToEditSplitExpense: true});
     });
 });

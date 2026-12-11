@@ -982,12 +982,13 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         }
         return Array.from(merged.values());
     }, [allReportActions, currentSearchResults?.data]);
-    const {deleteTransactions: deleteTransactionsFromHook} = useDeleteTransactions({
+    const {deleteTransactions: deleteTransactionsFromHook, shouldOpenSplitExpenseEditFlowOnDelete} = useDeleteTransactions({
         report: selfDMReport,
         reportActions: flattenedReportActions,
         policy: firstTransactionPolicy,
     });
     const {duplicateTransactions, duplicateTransactionViolations} = useDuplicateTransactionsAndViolations(selectedTransactionsKeys);
+    const shouldShowEditSplitOnDeleteAction = !!firstTransactionID && shouldOpenSplitExpenseEditFlowOnDelete([firstTransactionID]);
 
     const beginExportWithTemplate = useCallback(
         (templateName: string, templateType: string, policyID: string | undefined, exportName: string) => {
@@ -3704,6 +3705,15 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         }
         if (canShowDeleteAction && !isFirstTransactionPerDiemSplit) {
             options.push(deleteOption);
+        } else if (canShowDeleteAction && shouldShowEditSplitOnDeleteAction && firstTransactionID) {
+            // A per diem split is removed through the edit splits flow, so offer it in place of Delete, like the report view does.
+            options.push({
+                ...deleteOption,
+                icon: expensifyIcons.ArrowSplit,
+                text: translate('iou.editSplits'),
+                sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_ACTIONS_SPLIT,
+                onSelected: () => deleteTransactionsFromHook([firstTransactionID], duplicateTransactions, duplicateTransactionViolations, hash),
+            });
         }
 
         if (options.length === 0) {
@@ -3791,6 +3801,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         invokeDuplicateReportHandler,
         isExpenseReportType,
         handleDeleteSelectedTransactions,
+        shouldShowEditSplitOnDeleteAction,
+        firstTransactionID,
+        deleteTransactionsFromHook,
+        duplicateTransactions,
+        duplicateTransactionViolations,
         undeleteTransactions,
         theme.icon,
         styles.colorMuted,
