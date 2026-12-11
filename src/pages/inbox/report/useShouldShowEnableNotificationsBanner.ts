@@ -1,11 +1,13 @@
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
 
 import NotificationPermission from '@libs/Notification/notificationPermission';
 import type {NotificationPermissionStatus} from '@libs/Notification/notificationPermission/types';
+import {isAddCommentAction} from '@libs/ReportActionsUtils';
 import {isConciergeChatReport} from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report} from '@src/types/onyx';
+import type {Report, ReportActions} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -17,7 +19,14 @@ function useShouldShowEnableNotificationsBanner(report: OnyxEntry<Report>): bool
     // Reserve the banner's space before the report list makes its initial scroll-to-end measurement.
     const [permissionStatus, setPermissionStatus] = useState<NotificationPermissionStatus>(() => NotificationPermission.getStatusSync());
 
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
+
     const isConcierge = isConciergeChatReport(report, conciergeReportID);
+
+    // Asking about Concierge's responses only makes sense once the user has asked Concierge something.
+    const hasSentMessageSelector = (actions: OnyxEntry<ReportActions>) =>
+        isConcierge && Object.values(actions ?? {}).some((action) => isAddCommentAction(action) && action.actorAccountID === currentUserAccountID);
+    const [hasSentMessage = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.reportID}`, {selector: hasSentMessageSelector});
 
     useEffect(() => {
         if (!isConcierge || hasDismissed) {
@@ -46,7 +55,7 @@ function useShouldShowEnableNotificationsBanner(report: OnyxEntry<Report>): bool
         };
     }, [isConcierge, hasDismissed]);
 
-    return isConcierge && !hasDismissed && permissionStatus === 'default';
+    return isConcierge && hasSentMessage && !hasDismissed && permissionStatus === 'default';
 }
 
 export default useShouldShowEnableNotificationsBanner;
