@@ -79,6 +79,23 @@ describe('useLoadPolicyDistanceRates', () => {
         expect(mockedOpenDraftWorkspaceRequest).toHaveBeenCalledWith('policyC');
     });
 
+    it('retries on reconnect when a disconnect cut off the first read', () => {
+        // Given an unloaded workspace whose read was sent online
+        const unloadedPolicy = makePolicy('policyC', undefined);
+        const {rerender} = renderHook(() => useLoadPolicyDistanceRates(unloadedPolicy, true, false));
+        expect(mockedOpenDraftWorkspaceRequest).toHaveBeenCalledTimes(1);
+
+        // When the connection drops before the response and comes back, with customUnits still missing
+        mockedUseNetwork.mockReturnValue({isOffline: true});
+        rerender({});
+        mockedUseNetwork.mock.lastCall?.[0]?.onReconnect?.();
+        mockedUseNetwork.mockReturnValue({isOffline: false});
+        rerender({});
+
+        // Then the read is sent again, since the interrupted one never got a response
+        expect(mockedOpenDraftWorkspaceRequest).toHaveBeenCalledTimes(2);
+    });
+
     it.each([
         ['the workspace already has customUnits', makePolicy('policyC', distanceUnit), true, false],
         ['the expense is not a distance request', makePolicy('policyC', undefined), false, false],

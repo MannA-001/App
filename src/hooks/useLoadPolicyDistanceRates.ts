@@ -15,8 +15,13 @@ import useNetwork from './useNetwork';
  * reconnecting from an offline workspace move.
  */
 function useLoadPolicyDistanceRates(policy: OnyxEntry<Policy>, isDistanceRequest: boolean, isTrackExpense: boolean) {
-    const {isOffline} = useNetwork();
     const requestedPolicyIDRef = useRef<string | undefined>(undefined);
+    const {isOffline} = useNetwork({
+        // A read cut off by the disconnect never gets a response, so let the effect send it again
+        onReconnect: () => {
+            requestedPolicyIDRef.current = undefined;
+        },
+    });
     const policyID = policy?.id;
     const hasCustomUnits = !!policy?.customUnits;
 
