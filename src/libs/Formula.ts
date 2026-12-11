@@ -30,6 +30,8 @@ type FormulaContext = {
     report: Report;
     policy: OnyxEntry<Policy>;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    /** Formats totals with the currency list's symbol, as the backend writes them (e.g. "S/.25.00"); without it they use the en-locale Intl format */
+    getCurrencySymbol?: CurrencyListActionsContextType['getCurrencySymbol'];
     transaction?: Transaction;
     submitterPersonalDetails?: PersonalDetails;
     managerPersonalDetails?: PersonalDetails;
@@ -219,12 +221,12 @@ function computeReportPart(part: FormulaPart, context: FormulaContext): string {
         case 'enddate':
             return formatDate(getNewestTransactionDate(report.reportID, context) ?? new Date().toISOString(), format);
         case 'total': {
-            const formattedAmount = formatAmount(report.total, report.currency, format, context.getCurrencyDecimals);
+            const formattedAmount = formatAmount(report.total, report.currency, format, context.getCurrencyDecimals, context.getCurrencySymbol);
             // Return empty string when conversion needed (formatAmount returns null for unavailable conversions)
             return formattedAmount ?? '';
         }
         case 'reimbursable': {
-            const formattedAmount = formatAmount(getMoneyRequestSpendBreakdown(report).reimbursableSpend, report.currency, format, context.getCurrencyDecimals);
+            const formattedAmount = formatAmount(getMoneyRequestSpendBreakdown(report).reimbursableSpend, report.currency, format, context.getCurrencyDecimals, context.getCurrencySymbol);
             return formattedAmount ?? '';
         }
         case 'currency':
@@ -417,12 +419,19 @@ function formatAmount(
     currency: string | undefined,
     displayCurrency: string | undefined,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
+    getCurrencySymbol?: CurrencyListActionsContextType['getCurrencySymbol'],
 ): string | null {
     if (amount === undefined) {
         return '';
     }
 
     const absoluteAmount = Math.abs(amount);
+    const formatWithCurrency = (currencyCode: string) => {
+        const symbol = getCurrencySymbol?.(currencyCode);
+        return symbol
+            ? `${symbol}${convertToDisplayStringWithoutCurrencyEnLocale(absoluteAmount, currencyCode, getCurrencyDecimals)}`
+            : convertToDisplayStringEnLocale(absoluteAmount, currencyCode, getCurrencyDecimals);
+    };
 
     try {
         const trimmedCurrency = currency?.trim().toUpperCase();
@@ -444,7 +453,7 @@ function formatAmount(
                 return '';
             }
 
-            return convertToDisplayStringEnLocale(absoluteAmount, trimmedDisplayCurrency, getCurrencyDecimals);
+            return formatWithCurrency(trimmedDisplayCurrency);
         }
 
         if (trimmedCurrency) {
@@ -452,7 +461,7 @@ function formatAmount(
             if (!isValidCurrencyCode(trimmedCurrency)) {
                 return '';
             }
-            return convertToDisplayStringEnLocale(absoluteAmount, trimmedCurrency, getCurrencyDecimals);
+            return formatWithCurrency(trimmedCurrency);
         }
 
         return convertToDisplayStringWithoutCurrencyEnLocale(absoluteAmount, currency, getCurrencyDecimals);

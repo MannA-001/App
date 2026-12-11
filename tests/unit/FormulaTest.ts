@@ -7,7 +7,7 @@ import CONST from '@src/CONST';
 import type {PersonalDetails, Policy, PolicyReportField, Report, ReportActions, Transaction} from '@src/types/onyx';
 
 import createMock from '../utils/createMock';
-import {getCurrencyDecimalsLocal} from '../utils/TestHelper';
+import {getCurrencyDecimalsLocal, getCurrencySymbolLocal} from '../utils/TestHelper';
 
 jest.mock('@libs/ReportActionsUtils', () => ({
     getAllReportActions: jest.fn(),
@@ -474,6 +474,50 @@ describe('CustomFormula', () => {
                 test('default (no format) - should use report currency', () => {
                     currencyContext.report.currency = 'NPR';
                     const result = compute('{report:total}', currencyContext);
+                    expect(result).toBe('NPR\u00A0100.00');
+                });
+            });
+
+            describe('With the currency list symbol', () => {
+                // The backend writes formula totals as the currency list's symbol followed by the amount, e.g. "S/.100.00", "CHF100.00", "C$100.00".
+                const symbolContext: FormulaContext = {...currencyContext, getCurrencySymbol: getCurrencySymbolLocal, report: createMock<Report>({reportID: '123', total: -10000})};
+
+                test.each([
+                    ['PEN', 'S/.100.00'],
+                    ['CHF', 'CHF100.00'],
+                    ['CAD', 'C$100.00'],
+                    ['USD', '$100.00'],
+                ])('%s total - should match the title the server writes', (currency, expected) => {
+                    // Given a report total in a currency whose en-locale Intl output may differ from the server's format
+                    symbolContext.report.currency = currency;
+
+                    // When the title formula computes the total
+                    const result = compute('{report:total}', symbolContext);
+
+                    // Then it uses the currency list symbol, so the optimistic title equals the server's
+                    expect(result).toBe(expected);
+                });
+
+                test('same display currency - should also use the currency list symbol', () => {
+                    // Given a total formatted in its own currency via the format option
+                    symbolContext.report.currency = 'PEN';
+
+                    // When the title formula computes it
+                    const result = compute('{report:total:PEN}', symbolContext);
+
+                    // Then it matches the server's format too
+                    expect(result).toBe('S/.100.00');
+                });
+
+                test('currency missing from the list - should keep the Intl format', () => {
+                    // Given a symbol lookup that doesn't know the currency
+                    const result = compute('{report:total}', {
+                        ...symbolContext,
+                        getCurrencySymbol: () => undefined,
+                        report: createMock<Report>({reportID: '123', total: -10000, currency: 'NPR'}),
+                    });
+
+                    // Then the title falls back to the existing format rather than losing the currency
                     expect(result).toBe('NPR\u00A0100.00');
                 });
             });

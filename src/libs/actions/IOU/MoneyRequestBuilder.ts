@@ -1279,6 +1279,7 @@ function recalculateOptimisticReportName(
     policy: OnyxEntry<OnyxTypes.Policy>,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
     optimisticTransactions: Record<string, OnyxTypes.Transaction> = {},
+    getCurrencySymbol?: CurrencyListActionsContextType['getCurrencySymbol'],
 ): string | undefined {
     if (!policy?.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]) {
         return undefined;
@@ -1298,7 +1299,7 @@ function recalculateOptimisticReportName(
         transactionsRecord[id] = transaction;
     }
 
-    const result = computeOptimisticReportNameWithMetadata(iouReport, policy, iouReport.policyID, transactionsRecord, getCurrencyDecimals);
+    const result = computeOptimisticReportNameWithMetadata(iouReport, policy, iouReport.policyID, transactionsRecord, getCurrencyDecimals, getCurrencySymbol);
     if (!result || result.hasUnresolvedTokens) {
         return undefined;
     }
@@ -1311,6 +1312,7 @@ function maybeUpdateReportNameForFormulaTitle(
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
     optimisticTransactions: Record<string, OnyxTypes.Transaction> = {},
     iouReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>,
+    getCurrencySymbol?: CurrencyListActionsContextType['getCurrencySymbol'],
 ): OnyxTypes.Report {
     const reportNameValuePairs = iouReportNameValuePairs ?? getAllReportNameValuePairs()?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport.reportID}`];
     const titleField = reportNameValuePairs?.expensify_text_title;
@@ -1320,7 +1322,7 @@ function maybeUpdateReportNameForFormulaTitle(
         return iouReport;
     }
 
-    const updatedReportName = recalculateOptimisticReportName(iouReport, policy, getCurrencyDecimals, optimisticTransactions);
+    const updatedReportName = recalculateOptimisticReportName(iouReport, policy, getCurrencyDecimals, optimisticTransactions, getCurrencySymbol);
     if (!updatedReportName) {
         return iouReport;
     }
@@ -1943,6 +1945,7 @@ function getUpdatedMoneyRequestReportData(
     // Overlaid on Onyx in the formula context — search snapshots, prior bulk-edit iterations, etc.
     additionalTransactionsForFormula: Record<string, OnyxTypes.Transaction> = {},
     iouReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>,
+    getCurrencySymbol?: CurrencyListActionsContextType['getCurrencySymbol'],
 ) {
     const calculatedDiffAmount = calculateDiffAmount(iouReport, updatedTransaction, transaction);
     // Once a prior iteration made the total pending, later ones must not recompute against a stale base.
@@ -2003,7 +2006,14 @@ function getUpdatedMoneyRequestReportData(
             if (updatedTransaction?.transactionID) {
                 optimisticTransactions[updatedTransaction.transactionID] = updatedTransaction;
             }
-            updatedMoneyRequestReport = maybeUpdateReportNameForFormulaTitle(updatedMoneyRequestReport, policy, getCurrencyDecimals, optimisticTransactions, iouReportNameValuePairs);
+            updatedMoneyRequestReport = maybeUpdateReportNameForFormulaTitle(
+                updatedMoneyRequestReport,
+                policy,
+                getCurrencyDecimals,
+                optimisticTransactions,
+                iouReportNameValuePairs,
+                getCurrencySymbol,
+            );
         }
     } else {
         updatedMoneyRequestReport = updateIOUOwnerAndTotal(iouReport, actorAccountID ?? CONST.DEFAULT_NUMBER_ID, diff, getCurrency(transaction), false, true, isTransactionOnHold);

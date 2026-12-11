@@ -8871,6 +8871,7 @@ function computeOptimisticReportNameWithMetadata(
     policyID: string | undefined,
     reportTransactions: Record<string, Transaction>,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
+    getCurrencySymbol?: CurrencyListActionsContextType['getCurrencySymbol'],
 ): {value: string; hasUnresolvedTokens: boolean} | null {
     if (!isGroupPolicyPolicyUtils(policy)) {
         return null;
@@ -8883,6 +8884,7 @@ function computeOptimisticReportNameWithMetadata(
         report,
         policy,
         getCurrencyDecimals,
+        getCurrencySymbol,
         allTransactions: reportTransactions,
         submitterPersonalDetails,
         managerPersonalDetails,

@@ -2324,6 +2324,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
         transactionChanges,
         undefined, // additionalTransactionsForFormula
         iouReportNameValuePairs,
+        getCurrencySymbol,
     );
 
     optimisticData.push(

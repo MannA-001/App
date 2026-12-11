@@ -4208,4 +4208,92 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             });
         });
     });
+
+    describe('formula report title money format', () => {
+        it('keeps the server-formatted total when a category edit recalculates a PEN formula title', async () => {
+            // Given a PEN expense report whose formula title the server wrote with the currency-list symbol (S/.), the way it does for every report
+            const policyID = 'formulaMoneyPolicy';
+            const parentReportID = 'formulaMoneyReport';
+            const transactionThreadReportID = 'formulaMoneyThread';
+            const transactionID = 'formulaMoneyTransaction';
+            const titleField = {
+                fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+                name: 'Title',
+                type: CONST.REPORT_FIELD_TYPES.FORMULA,
+                defaultValue: '{report:startdate} - {report:total}',
+                deletable: false,
+                target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+                values: [],
+                keys: [],
+                externalIDs: [],
+                disabledOptions: [],
+                orderWeight: 1,
+                isTax: false,
+            };
+            const policy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), id: policyID, outputCurrency: 'PEN', fieldList: {[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: titleField}};
+            const serverReportName = '2025-01-10 - S/.25.00';
+            const parentReport: Report = {
+                ...createRandomReport(1, undefined),
+                reportID: parentReportID,
+                reportName: serverReportName,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                policyID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                total: -2500,
+                currency: 'PEN',
+            };
+            const transactionThreadReport: Report = {...createRandomReport(2, undefined), reportID: transactionThreadReportID, parentReportID, type: CONST.REPORT.TYPE.CHAT};
+            const transaction: Transaction = {transactionID, reportID: parentReportID, amount: -2500, currency: 'PEN', created: '2025-01-10', merchant: 'Cafe', category: 'Advertising'};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, parentReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`, transactionThreadReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+            await waitForBatchedUpdates();
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When only the category changes, which leaves the date and the total as they were
+            updateMoneyRequestCategory({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                transactionID,
+                transaction,
+                transactionThreadReport,
+                parentReport,
+                iouReportOwnerLogin: undefined,
+                rules: undefined,
+                policy,
+                policyTagList: {},
+                policyCategories: {},
+                reportPolicyTags: undefined,
+                currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                currentUserEmailParam: RORY_EMAIL,
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                violations: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                parentReportNameValuePairs: {expensify_text_title: titleField},
+                category: 'Benefits',
+                policyRecentlyUsedCategories: undefined,
+            });
+
+            // Then the optimistic title is the server's own text, so the header doesn't flash to "PEN 25.00" until the response restores it
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_MONEY_REQUEST_CATEGORY,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([
+                        expect.objectContaining({
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`,
+                            value: expect.objectContaining({reportName: serverReportName}),
+                        }),
+                    ]),
+                }),
+            );
+
+            writeSpy.mockRestore();
+        });
+    });
 });
