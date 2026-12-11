@@ -4210,7 +4210,10 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
     });
 
     describe('formula report title money format', () => {
-        it('keeps the server-formatted total when a category edit recalculates a PEN formula title', async () => {
+        it.each([
+            {name: 'category', command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_CATEGORY},
+            {name: 'tag', command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_TAG},
+        ])('keeps the server-formatted total when a $name edit recalculates a PEN formula title', async ({name, command}) => {
             // Given a PEN expense report whose formula title the server wrote with the currency-list symbol (S/.), the way it does for every report
             const policyID = 'formulaMoneyPolicy';
             const parentReportID = 'formulaMoneyReport';
@@ -4249,10 +4252,9 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`, transactionThreadReport);
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
             await waitForBatchedUpdates();
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
-
-            // When only the category changes, which leaves the date and the total as they were
-            updateMoneyRequestCategory({
+            const sharedParams = {
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionID,
@@ -4275,13 +4277,18 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 getCurrencySymbol: getCurrencySymbolLocal,
                 // eslint-disable-next-line @typescript-eslint/naming-convention
                 parentReportNameValuePairs: {expensify_text_title: titleField},
-                category: 'Benefits',
-                policyRecentlyUsedCategories: undefined,
-            });
+            };
+
+            // When only the category or tag changes, which leaves the date and the total as they were
+            if (name === 'category') {
+                updateMoneyRequestCategory({...sharedParams, category: 'Benefits', policyRecentlyUsedCategories: undefined});
+            } else {
+                updateMoneyRequestTag({...sharedParams, tag: 'Sales', reportPolicyTags: {}, policyRecentlyUsedTags: undefined, isOffline: false});
+            }
 
             // Then the optimistic title is the server's own text, so the header doesn't flash to "PEN 25.00" until the response restores it
             expect(writeSpy).toHaveBeenCalledWith(
-                WRITE_COMMANDS.UPDATE_MONEY_REQUEST_CATEGORY,
+                command,
                 expect.anything(),
                 expect.objectContaining({
                     optimisticData: expect.arrayContaining([

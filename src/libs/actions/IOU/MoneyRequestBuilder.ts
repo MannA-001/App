@@ -1939,13 +1939,12 @@ function getUpdatedMoneyRequestReportData(
     transaction: OnyxEntry<OnyxTypes.Transaction>,
     isTransactionOnHold: boolean,
     policy: OnyxEntry<OnyxTypes.Policy>,
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
+    {getCurrencyDecimals, getCurrencySymbol}: Pick<CurrencyListActionsContextType, 'getCurrencyDecimals' | 'getCurrencySymbol'>,
     actorAccountID?: number,
     transactionChanges?: TransactionChanges,
     // Overlaid on Onyx in the formula context — search snapshots, prior bulk-edit iterations, etc.
     additionalTransactionsForFormula: Record<string, OnyxTypes.Transaction> = {},
     iouReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>,
-    getCurrencySymbol?: CurrencyListActionsContextType['getCurrencySymbol'],
 ) {
     const calculatedDiffAmount = calculateDiffAmount(iouReport, updatedTransaction, transaction);
     // Once a prior iteration made the total pending, later ones must not recompute against a stale base.

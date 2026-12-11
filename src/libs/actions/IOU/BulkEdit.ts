@@ -787,12 +787,10 @@ function updateMultipleMoneyRequests({
             transaction,
             isTransactionOnHold,
             transactionPolicy,
-            getCurrencyDecimals,
+            {getCurrencyDecimals, getCurrencySymbol},
             optimisticReportAction?.actorAccountID,
             transactionChanges,
             additionalTransactionsForFormula,
-            undefined, // iouReportNameValuePairs
-            getCurrencySymbol,
         );
 
         if (reportIDForTracking && updatedTransaction?.transactionID) {
