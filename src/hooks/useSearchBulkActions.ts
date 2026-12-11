@@ -988,7 +988,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         policy: firstTransactionPolicy,
     });
     const {duplicateTransactions, duplicateTransactionViolations} = useDuplicateTransactionsAndViolations(selectedTransactionsKeys);
-    const shouldShowEditSplitOnDeleteAction = !!firstTransactionID && shouldOpenSplitExpenseEditFlowOnDelete([firstTransactionID]);
+    // The split check scans every transaction, so only run it when the one selected expense is a split child.
+    const shouldShowEditSplitOnDeleteAction =
+        selectedTransactionsKeys.length === 1 &&
+        !!firstTransactionID &&
+        !!selectedTransactions[firstTransactionID]?.hasBeenSplit &&
+        shouldOpenSplitExpenseEditFlowOnDelete([firstTransactionID]);
 
     const beginExportWithTemplate = useCallback(
         (templateName: string, templateType: string, policyID: string | undefined, exportName: string) => {
