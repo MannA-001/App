@@ -94,6 +94,8 @@ function shouldResolveAuthenticateHTTPError(error: unknown, request: {command: s
         request.command === 'Authenticate' &&
         error instanceof HttpsError &&
         !!error.status &&
+        // A timeout says nothing about the credentials, so let reauthenticate() retry it instead of signing out
+        Number(error.status) !== CONST.HTTP_STATUS.REQUEST_TIMEOUT &&
         error.message !== CONST.ERROR.EXPENSIFY_SERVICE_INTERRUPTED &&
         error.message !== CONST.ERROR.SERVICE_UNAVAILABLE
     );

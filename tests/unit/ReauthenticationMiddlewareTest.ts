@@ -253,6 +253,48 @@ describe('Reauthentication middleware', () => {
         });
     });
 
+    test('resolves an Authenticate HTTP 408 as a retryable network failure instead of an auth response', () => {
+        // Given an Authenticate request whose HTTP response is 408 Request Timeout, a transient failure that says nothing about the credentials
+        const resolve = jest.fn();
+        const request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {
+            command: 'Authenticate',
+            data: {},
+            resolve,
+        };
+
+        // When the middleware handles the rejected request
+        return Reauthentication(
+            Promise.reject(
+                new HttpsError({
+                    message: 'Request Timeout',
+                    status: '408',
+                }),
+            ),
+            request,
+            false,
+        ).then(() => {
+            // Then it resolves with UNABLE_TO_RETRY so reauthenticate() retries instead of signing the user out with jsonCode 408
+            expect(resolve).toHaveBeenCalledWith({jsonCode: CONST.JSON_CODE.UNABLE_TO_RETRY});
+        });
+    });
+
+    test('passes a jsonCode 408 in an Authenticate response body through unchanged', () => {
+        // Given an Authenticate response that arrives over HTTP 200 with jsonCode 408 in its body, which is how the server reports a deleted account
+        const resolve = jest.fn();
+        const request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {
+            command: 'Authenticate',
+            data: {},
+            resolve,
+        };
+        const response = {jsonCode: 408, message: 'The account you are trying to use is deleted.'};
+
+        // When the middleware handles the resolved response
+        return Reauthentication(Promise.resolve(response), request, false).then(() => {
+            // Then the body-level 408 still reaches the auth flow as a terminal failure, so the deleted-account sign-out keeps working
+            expect(resolve).toHaveBeenCalledWith(response);
+        });
+    });
+
     test('should report one exception when reauthentication runs out of retries and signs the user out', () => {
         // Given every Authenticate attempt fails on the network and the retry throttle has no retries left
         const networkError = new Error('Unable to retry Authenticate request');

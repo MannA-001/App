@@ -3645,6 +3645,8 @@ const CONST = {
         UNAUTHORIZED: 401,
         // When Cloudflare answers with a challenge page instead of the API
         FORBIDDEN: 403,
+        // A request timeout, sent by a proxy or the server when the request took too long
+        REQUEST_TIMEOUT: 408,
         // When Cloudflare throttles
         TOO_MANY_REQUESTS: 429,
         INTERNAL_SERVER_ERROR: 500,
