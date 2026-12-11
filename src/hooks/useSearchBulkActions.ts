@@ -3712,7 +3712,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 icon: expensifyIcons.ArrowSplit,
                 text: translate('iou.editSplits'),
                 sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_ACTIONS_SPLIT,
-                onSelected: () => deleteTransactionsFromHook([firstTransactionID], duplicateTransactions, duplicateTransactionViolations, hash),
+                onSelected: () => {
+                    deleteTransactionsFromHook([firstTransactionID], duplicateTransactions, duplicateTransactionViolations, hash);
+                },
             });
         }
 
