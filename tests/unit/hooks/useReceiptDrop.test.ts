@@ -30,6 +30,8 @@ const workspaceChat: Report = {
 const openExpenseReport: Report = {
     ...createExpenseReport(2),
     reportID: EXPENSE_REPORT_ID,
+    // The current user must own the report, or it isn't a valid destination for their expense
+    ownerAccountID: ACCOUNT_ID,
     chatReportID: CHAT_REPORT_ID,
     policyID: POLICY_ID,
     stateNum: CONST.REPORT.STATE_NUM.OPEN,
@@ -115,6 +117,7 @@ describe('useReceiptDrop', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         await Onyx.clear();
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: 'test@test.com'});
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, workspacePolicy);
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${CHAT_REPORT_ID}`, workspaceChat);
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, openExpenseReport);
