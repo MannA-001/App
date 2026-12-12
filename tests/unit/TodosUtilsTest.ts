@@ -519,6 +519,34 @@ describe('TodosUtils', () => {
             expect(result.reportsToPay).toEqual([]);
         });
 
+        it('keeps a report in the approve bucket when its only expense failed SmartScan with an entered amount but no merchant', () => {
+            // Given a submitted report the current user approves, whose only expense failed SmartScan and has a typed amount but an empty merchant
+            const approveReport = createMockReport('scan_failed_approve', {
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+            });
+            const scanFailedTransaction = createMockTransaction('trans_scan_failed', 'scan_failed_approve', {
+                iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                receipt: {source: 'receipt.jpg', state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
+                amount: 0,
+                modifiedAmount: -1000,
+                merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
+            });
+
+            // When the todo buckets are built
+            const result = createTodosReportsAndTransactions({
+                ...baseParams,
+                allReports: toReportsCollection([approveReport]),
+                allTransactions: toTransactionsCollection([scanFailedTransaction]),
+                allPolicies: toPoliciesCollection([createMockPolicy(POLICY_ID)]),
+            });
+
+            // Then it stays in Needs approval, since a missing merchant doesn't stop the approver from approving it
+            expect(result.reportsToApprove.map((report) => report.reportID)).toEqual(['scan_failed_approve']);
+        });
+
         it('excludes a report whose expenses are all pending card transactions', () => {
             const pendingOverride: Partial<Transaction> = {status: CONST.TRANSACTION.STATUS.PENDING, bank: CONST.EXPENSIFY_CARD.BANK};
             const submitReport = createMockReport('pending_submit', {

@@ -125,7 +125,7 @@ function canApprove(report: Report, currentUserAccountID: number, reportMetadata
         return false;
     }
 
-    if (hasOnlyUnsettledExpenses(transactions)) {
+    if (hasOnlyUnsettledExpenses(transactions, report)) {
         return false;
     }
 

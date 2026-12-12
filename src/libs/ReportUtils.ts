@@ -3516,7 +3516,7 @@ function canApproveIOU(
     if (reportTransactions.length === 0 || !isCurrentUserManager || isReportOpen || isApproved || iouSettled) {
         return false;
     }
-    if (hasOnlyUnsettledExpenses(reportTransactions)) {
+    if (hasOnlyUnsettledExpenses(reportTransactions, iouReport ?? undefined)) {
         return false;
     }
     const isReportPayAtEnd = isPayAtEndExpenseReport(iouReport ?? undefined, reportTransactions);
@@ -3566,7 +3566,7 @@ function canApproveExpenseReport(
         return false;
     }
 
-    return !hasOnlyUnsettledExpenses(reportTransactions);
+    return !hasOnlyUnsettledExpenses(reportTransactions, report);
 }
 
 /** Whether the current user can approve the bill now. */

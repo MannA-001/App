@@ -500,13 +500,13 @@ function isCreatedMissing(transaction: OnyxEntry<Transaction>) {
     return transaction?.created === '' && (!transaction.created || transaction.modifiedCreated === '');
 }
 
-function areRequiredFieldsEmpty(transaction: OnyxEntry<Transaction>, transactionReport: OnyxEntry<Report>): boolean {
+function areRequiredFieldsEmpty(transaction: OnyxEntry<Transaction>, transactionReport: OnyxEntry<Report>, shouldIgnoreMerchant = false): boolean {
     const isFromExpenseReport = transactionReport?.type === CONST.REPORT.TYPE.EXPENSE;
     const isUnreportedExpense = isExpenseUnreported(transaction);
     const isZeroAmountAllowed = isFromExpenseReport || isUnreportedExpense;
     const isMissingAmount = isFailedScanAmountPlaceholder(transaction) || (!isZeroAmountAllowed && isAmountMissing(transaction, false));
 
-    return (isFromExpenseReport && isMerchantMissing(transaction)) || isCreatedMissing(transaction) || isMissingAmount;
+    return (!shouldIgnoreMerchant && isFromExpenseReport && isMerchantMissing(transaction)) || isCreatedMissing(transaction) || isMissingAmount;
 }
 
 /**
@@ -1549,19 +1549,19 @@ function hasSmartScanFailedWithMissingFields(transactions: Transaction[], report
 }
 
 /**
- * Whether every expense on the report is still scanning, is a pending card charge, or failed SmartScan without an
- * amount or a date, so there's nothing on the report that can be approved yet. A missing merchant doesn't block
- * approval. A mixed report stays approvable so one expense that still needs fixing doesn't block approving the rest.
+ * Whether every expense on the report is still scanning, is a pending card charge, or failed SmartScan with missing
+ * required fields, so there's nothing on the report that can be approved yet. A missing merchant doesn't count, since
+ * the approver can still approve the expense with the amount and date entered. A mixed report stays approvable so one
+ * expense that still needs fixing doesn't block approving the rest.
  */
-function hasOnlyUnsettledExpenses(transactions: Transaction[]): boolean {
+function hasOnlyUnsettledExpenses(transactions: Transaction[], report: OnyxEntry<Report>): boolean {
     return (
         transactions.length > 0 &&
         transactions.every(
             (transaction) =>
                 isScanning(transaction) ||
                 isPending(transaction) ||
-                isFailedScanAmountPlaceholder(transaction) ||
-                (isScanRequest(transaction) && transaction?.receipt?.state === CONST.IOU.RECEIPT_STATE.SCAN_FAILED && isCreatedMissing(transaction)),
+                (isScanRequest(transaction) && transaction?.receipt?.state === CONST.IOU.RECEIPT_STATE.SCAN_FAILED && areRequiredFieldsEmpty(transaction, report, true)),
         )
     );
 }
