@@ -1550,11 +1550,20 @@ function hasSmartScanFailedWithMissingFields(transactions: Transaction[], report
 
 /**
  * Whether every expense on the report is still scanning, is a pending card charge, or failed SmartScan without an
- * amount, so there's nothing on the report that can be approved yet. A mixed report stays approvable so one expense
- * that still needs fixing doesn't block approving the rest.
+ * amount or a date, so there's nothing on the report that can be approved yet. A missing merchant doesn't block
+ * approval. A mixed report stays approvable so one expense that still needs fixing doesn't block approving the rest.
  */
 function hasOnlyUnsettledExpenses(transactions: Transaction[]): boolean {
-    return transactions.length > 0 && transactions.every((transaction) => isScanning(transaction) || isPending(transaction) || isFailedScanAmountPlaceholder(transaction));
+    return (
+        transactions.length > 0 &&
+        transactions.every(
+            (transaction) =>
+                isScanning(transaction) ||
+                isPending(transaction) ||
+                isFailedScanAmountPlaceholder(transaction) ||
+                (isScanRequest(transaction) && transaction?.receipt?.state === CONST.IOU.RECEIPT_STATE.SCAN_FAILED && isCreatedMissing(transaction)),
+        )
+    );
 }
 
 /**
