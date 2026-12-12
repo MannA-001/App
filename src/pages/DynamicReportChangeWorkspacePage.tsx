@@ -296,7 +296,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         text: translate('common.save'),
         onConfirm: () => selectPolicy(currentSelection),
         // Moving a distance expense before the picked workspace's rates arrive would price it with the old rate
-        isDisabled: !currentSelection || currentSelection === report.policyID || (hasDistanceRequest && isLoadingSelectedWorkspace),
+        isDisabled: !currentSelection || currentSelection === report.policyID || (!isOffline && hasDistanceRequest && isLoadingSelectedWorkspace),
     };
 
     if (!isMoneyRequestReport(report) || isMoneyRequestReportPendingDeletion(report)) {

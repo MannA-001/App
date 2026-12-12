@@ -4,6 +4,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {openDraftWorkspaceRequest} from '@libs/actions/Policy/Policy';
 import {changeReportPolicy} from '@libs/actions/Report';
+import * as NetworkState from '@libs/NetworkState';
 
 import DynamicReportChangeWorkspacePage from '@pages/DynamicReportChangeWorkspacePage';
 
@@ -16,8 +17,11 @@ import type {Policy, Report, Transaction} from '@src/types/onyx';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import {setupGlobalFetchMock} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
+const mockFetch = setupGlobalFetchMock();
+const {openDraftWorkspaceRequest: requestWorkspace} = jest.requireActual<{openDraftWorkspaceRequest: typeof openDraftWorkspaceRequest}>('@libs/actions/Policy/Policy');
 const MEMBER_ACCOUNT_ID = 1;
 const MEMBER_EMAIL = 'member@example.com';
 const REPORT_ID = 'report1';
@@ -181,6 +185,50 @@ describe('DynamicReportChangeWorkspacePage', () => {
 
         // Then Save is available again
         expect(mockIsConfirmDisabled).toBe(false);
+    });
+
+    it('allows a move offline if connectivity drops while the destination read is pending', async () => {
+        // Given a member waiting for an uncached workspace's rates
+        await setUp(undefined);
+        jest.mocked(openDraftWorkspaceRequest).mockImplementationOnce(requestWorkspace);
+        mockFetch.pause();
+        try {
+            act(() => mockSelectRow?.({policyID: DESTINATION_POLICY_ID}));
+            await waitForBatchedUpdatesWithAct();
+            expect(mockIsConfirmDisabled).toBe(true);
+
+            // When the device goes offline before the server responds
+            act(() => NetworkState.setForceOffline(true));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the member can save without waiting for connectivity
+            expect(mockIsConfirmDisabled).toBe(false);
+            act(() => mockConfirm?.());
+            expect(changeReportPolicy).toHaveBeenCalled();
+        } finally {
+            act(() => NetworkState.setForceOffline(false));
+            await act(async () => mockFetch.resume());
+            await waitForBatchedUpdatesWithAct();
+        }
+    });
+
+    it('passes the newly loaded destination rates to the move action on the first Save', async () => {
+        // Given a cold workspace whose rates arrive with the read
+        await setUp(undefined);
+        jest.mocked(openDraftWorkspaceRequest).mockImplementationOnce(requestWorkspace);
+        mockFetch.mockAPICommand('OpenDraftWorkspaceRequest', () => ({
+            jsonCode: 200,
+            onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.POLICY}${DESTINATION_POLICY_ID}`, value: {customUnits: distanceUnit}}],
+        }));
+
+        // When the member picks the destination and saves after the response
+        act(() => mockSelectRow?.({policyID: DESTINATION_POLICY_ID}));
+        await waitForBatchedUpdatesWithAct();
+        expect(mockIsConfirmDisabled).toBe(false);
+        act(() => mockConfirm?.());
+
+        // Then the move sees the updated workspace, including its rate
+        expect(changeReportPolicy).toHaveBeenCalledWith(expect.objectContaining({policy: expect.objectContaining({id: DESTINATION_POLICY_ID, customUnits: distanceUnit})}));
     });
 
     it.each([
