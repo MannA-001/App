@@ -10,7 +10,7 @@ jobs:
       matrix:
         runner: [macos-26, macos-15]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 12
     defaults:
       run:
         working-directory: .web-rec
@@ -28,4 +28,4 @@ jobs:
         run: set -o pipefail; mkdir -p out && node gesture.cjs --port=8096 --chrome --headed --video=out 2>&1 | tee out/console.txt; cp serve.log out/
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'web-rec-${{ matrix.runner }}', path: .web-rec/out}
+        with: {name: "editor-${{ matrix.runner }}", path: .web-rec/out, retention-days: 1}

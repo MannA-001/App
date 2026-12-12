@@ -1,60 +1,66 @@
-// #103875 C+ gesture matrix in a composer: type, double/triple-click (on text or blank space right of it), (copy), Backspace/Delete.
-// Local record:  node gesture.cjs --port=8096 --record-har=out/fixture.har.zip
-// macOS replay:  node gesture.cjs --port=8096 --har=fixture.har.zip --chrome --video=out
-const fs = require('node:fs');
-const arg = (n, d) => (process.argv.find((a) => a.startsWith(`--${n}=`)) ?? `--${n}=${d ?? ''}`).split('=').slice(1).join('=');
-const {chromium} = require(process.env.PW_PATH || 'playwright');
-const port = arg('port', '8096');
-const origin = `http://localhost:${port}`;
-const out = [];
-const log = (s) => { out.push(s); console.log(s); };
-(async () => {
-  const launch = {headless: !process.argv.includes('--headed')};
-  if (process.argv.includes('--chrome')) launch.channel = 'chrome';
-  else launch.executablePath = '/home/manna/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome';
-  const browser = await chromium.launch(launch);
-  const ctxOpts = {viewport: {width: 1440, height: 900}};
-  if (arg('record-har')) ctxOpts.recordHar = {path: arg('record-har'), content: 'attach'};
-  if (arg('video')) ctxOpts.recordVideo = {dir: arg('video'), size: {width: 1440, height: 900}};
-  const ctx = await browser.newContext(ctxOpts);
-  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], {origin});
-  await ctx.route(/^(?!http:\/\/localhost:\d+\/).*/, (r) => r.abort());
-  const page = await ctx.newPage();
-  await page.addInitScript(() => (window.__lm = []));
-  page.on('requestfailed', (r) => log('REQFAIL ' + r.url().slice(0, 140) + ' ' + r.failure()?.errorText));
-  page.on('crash', () => log('CRASH'));
-  page.on('close', () => log('CLOSED'));
-  page.on('pageerror', (e) => log('PAGEERROR ' + e.message.slice(0, 150)));
-  log(`UA ${await browser.version()} ${process.platform}`);
-  await page.goto(`${origin}/r/1038750002`, {waitUntil: 'domcontentloaded'});
-  const c = page.locator('[contenteditable="true"][aria-multiline="true"]').last();
-  await c.waitFor({timeout: 240000}); await page.waitForTimeout(4000);
-  const val = () => c.evaluate((el) => el.value);
-  let bugs = 0, n = 0;
-  for (const text of ['google.com', 'hikljhbhikljhbk']) for (const sel of ['dbl', 'dblright', 'triple']) for (const copy of [true, false]) for (const key of ['Backspace', 'Delete']) {
-    for (let k = 0; k < 4; k++) {
-      await c.click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('Backspace');
-      await page.keyboard.type(text, {delay: 40}); await page.waitForTimeout(500);
-      await page.mouse.click(700, 300); await page.waitForTimeout(700);
-      if ((await val()) === text) break;
-    }
-    if ((await val()) !== text) { log(`SKIP ${text} ${sel}: value=${JSON.stringify(await val())}`); continue; }
-    await page.evaluate(() => (window.__lm.length = 0));
-    const tb = await c.evaluate((el) => { const t = [...el.querySelectorAll('[data-type="text"]')]; const r = document.createRange(); r.setStartBefore(t[0]); r.setEndAfter(t.at(-1)); const q = r.getBoundingClientRect(); return {left: q.left, right: q.right, y: q.y + q.height / 2}; });
-    if (sel === 'dblright') await page.mouse.click(tb.right + 120, tb.y, {clickCount: 2});
-    else await page.mouse.click(tb.left + 15, tb.y, {clickCount: sel === 'dbl' ? 2 : 3});
-    await page.waitForTimeout(400);
-    const st = await c.evaluate((el) => { const s = getSelection(); const r = s.rangeCount ? s.getRangeAt(0) : null; return {sel: String(s), cached: el.selection, range: r && [r.startContainer.nodeName + (r.startContainer.dataset?.type ? '.' + r.startContainer.dataset.type : ''), r.startOffset, r.endContainer.nodeName + (r.endContainer.dataset?.type ? '.' + r.endContainer.dataset.type : ''), r.endOffset]}; });
-    if (copy) { await page.keyboard.press('ControlOrMeta+c'); await page.waitForTimeout(250); }
-    const clip = copy ? await page.evaluate(() => navigator.clipboard.readText().catch((e) => 'ERR ' + e.message)) : '-';
-    await page.keyboard.press(key); await page.waitForTimeout(600);
-    const after = await val();
-    const fb = await page.evaluate(() => window.__lm.filter((x) => x.k === 'FALLBACK').map((x) => x.cursorPosition));
-    const bug = after.length > text.length; bugs += bug; n++;
-    log(`${bug ? 'BUG ' : 'ok  '} ${text} ${sel} ${copy ? 'copy' : 'nocopy'} ${key} | sel=${JSON.stringify(st.sel)} range=${JSON.stringify(st.range)} cached=${JSON.stringify(st.cached)} clip=${JSON.stringify(clip)} -> ${JSON.stringify(after)} FALLBACK=${JSON.stringify(fb)}`);
-    if (bug) await page.screenshot({path: `${arg('video') || 'out'}/bug-${n}.png`}).catch(() => {});
+const {chromium}=require('playwright');
+const origin='http://localhost:8096';
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:false});
+ try{
+ const ctx=await browser.newContext({viewport:{width:1512,height:769},deviceScaleFactor:2,colorScheme:'light',recordVideo:{dir:'out',size:{width:1512,height:769}}});
+ await ctx.grantPermissions(['clipboard-read','clipboard-write'],{origin});
+ await ctx.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+ const page=await ctx.newPage();
+ page.setDefaultTimeout(15000);
+ const wait=n=>page.waitForTimeout(n);
+ const press=k=>page.keyboard.press(k);
+ const see=()=>page.evaluate(()=>String(window.getSelection()));
+ console.log('Chrome',browser.version(),process.platform);
+ let n=0,dups=0;
+ async function run(field,editor,s,positions,clickCount,copy,key='Backspace'){
+  await editor.waitFor({state:'visible'});
+  for(const [i,x] of positions.entries()){
+   await editor.click();
+   if(await editor.innerText()){await press('Meta+a');await press('Backspace');}
+   await page.keyboard.type(s,{delay:i===0?95:40});
+   await wait(i===0?800:270);
+   const before=await editor.innerText();
+   if(before!==s)throw Error('Draft mismatch '+before);
+   const b=await editor.boundingBox();
+   const y=b.y+b.height/2;
+   await page.mouse.move(b.x+x,y,{steps:5});
+   await page.mouse.click(b.x+x,y,{clickCount,delay:55});
+   await wait(i===0?700:270);
+   const selected=await see();
+   if(copy)await press(copy);
+   await wait(i===0&&copy?1500:150);
+   const pre=await see();
+   await press(key);
+   await wait(460);
+   const after=await editor.innerText();
+   const expected=s.slice(0,-1)+s;
+   const duplicate=after===expected;
+   console.log('CASE '+JSON.stringify({field,before,x,clickCount,copy,key,selected,pre,after,duplicate}));
+   n++;
+   if(duplicate){dups++;await page.screenshot({path:'out/dup-'+n+'.png'});await wait(2500);}
   }
-  log(`BUGS ${bugs} / ${n}`);
-  if (arg('video')) fs.writeFileSync(`${arg('video')}/results.txt`, out.join('\n') + '\n');
-  await ctx.close(); await browser.close();
-})();
+ }
+ for(const id of ['1038750001','1038750002']){
+  await page.goto(origin+'/r/'+id,{waitUntil:'domcontentloaded'});
+  const c=page.locator('[contenteditable="true"][aria-multiline="true"]:visible').last();
+  await c.waitFor({timeout:90000});await wait(3000);
+  const field=id.endsWith('1')?'workspace':'report';
+  await run(field,c,'hjkljhlhhjkljhlhk',[222,150,55,220,145,38],3,null);
+  if(field==='report')await run(field,c,'hello world',[20,140],3,null,'Delete');
+  if(field==='workspace'){
+   await page.getByText('$20.00',{exact:true}).click();
+   const diag=page.getByRole('dialog').last();
+   await diag.getByRole('button',{name:'Description',exact:true}).click();
+   await wait(650);
+   const d=diag.locator('[contenteditable="true"]:visible').first();
+   if((await d.boundingBox()).y>500)throw Error('Description did not open');
+   await run('description',d,'google.com',[135,134,130,80,73,55,16],2,'Meta+c');
+   await run('description',d,'google.com',[135,130,55,16],2,'Control+c');
+   await run('description',d,'google.com',[135,75,16],3,'Meta+c');
+  }
+ }
+ console.log('RESULT',dups,'/',n);
+ await ctx.close();
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
