@@ -1405,28 +1405,21 @@ function getFilteredCardList(
         assignedCards.add(card.cardName);
         namedAssignedCards.push(card);
     });
+    const namedAssignedCardsByList = [namedAssignedCards];
 
     // Get cards assigned across all workspaces
     const allWorkspaceAssignedCards = new Set<string>();
     for (const workspaceCards of Object.values(workspaceCardFeeds ?? {})) {
+        const workspaceNamedAssignedCards: Card[] = [];
         forEachAssignedCard(workspaceCards, (card) => {
             if (!card.cardName) {
                 return;
             }
             allWorkspaceAssignedCards.add(card.cardName);
-            namedAssignedCards.push(card);
+            workspaceNamedAssignedCards.push(card);
         });
+        namedAssignedCardsByList.push(workspaceNamedAssignedCards);
     }
-
-    // A commercial card is identified by its encryptedCardNumber, because a different card (e.g. a new card ending in 1003) can have
-    // the same masked name as an assigned one. A record without one falls back to its name, unless the same cardholder holds a card
-    // with that name and an encryptedCardNumber, since the record is then a legacy copy of that card.
-    const namesOfEncryptedCardsByHolder = new Set(namedAssignedCards.filter((card) => !!card.encryptedCardNumber).map((card) => `${card.accountID}:${card.cardName}`));
-    const assignedCommercialCards = new Set(
-        namedAssignedCards
-            .filter((card) => !!card.encryptedCardNumber || !namesOfEncryptedCardsByHolder.has(`${card.accountID}:${card.cardName}`))
-            .map((card) => card.encryptedCardNumber || (card.cardName ?? '')),
-    );
 
     // For direct feeds (Plaid/OAuth): displayName === cardIdentifier
     if (accountList) {
@@ -1437,6 +1430,18 @@ function getFilteredCardList(
                 cardID: cardName,
             }));
     }
+
+    // A commercial card is identified by its encryptedCardNumber, because a different card (e.g. a new card ending in 1003) can have
+    // the same masked name as an assigned one. A record without one falls back to its name, unless the same cardholder holds a card
+    // with that name and an encryptedCardNumber in the same feed, since the record is then a legacy copy of that card.
+    const assignedCommercialCards = new Set(
+        namedAssignedCardsByList.flatMap((cards) => {
+            const namesOfEncryptedCardsByHolder = new Set(cards.filter((card) => !!card.encryptedCardNumber).map((card) => `${card.accountID}:${card.cardName}`));
+            return cards
+                .filter((card) => !!card.encryptedCardNumber || !namesOfEncryptedCardsByHolder.has(`${card.accountID}:${card.cardName}`))
+                .map((card) => card.encryptedCardNumber || (card.cardName ?? ''));
+        }),
+    );
 
     // For commercial feeds: displayName is the key, cardIdentifier is the encrypted value
     return Object.entries(customFeedCardsToAssign ?? {})

@@ -2221,6 +2221,24 @@ describe('CardUtils', () => {
             expect(filteredCards).toStrictEqual([{cardName: '379699XXXXX1003', cardID: 'v1:ENCRYPTED_NEW_1003'}]);
         });
 
+        it('Should hide a commercial card assigned by name in this workspace even when the cardholder has an encrypted card with that name in another workspace', () => {
+            // Given a card assigned by name only in this workspace, and the same cardholder holding a card with that masked name and its own encryptedCardNumber in another workspace
+            const commercialFeedList = createMock<WorkspaceCardsList>({
+                '300': {accountID: 7, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA, cardID: 300, cardName: '379699XXXXX1003', state: 3},
+            });
+            commercialFeedList.cardList = {'379699XXXXX1003': 'v1:ENCRYPTED_NEW_1003'};
+            const otherWorkspaceFeedList = createMock<WorkspaceCardsList>({
+                '100': {accountID: 7, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA, cardID: 100, cardName: '379699XXXXX1003', encryptedCardNumber: 'v1:ENCRYPTED_OTHER_1003', state: 3},
+            });
+            const allWorkspaceCards = createMock<OnyxCollection<WorkspaceCardsList>>({cards_111111_gl1025: commercialFeedList, cards_222222_gl1025: otherWorkspaceFeedList});
+
+            // When the assignable cards are filtered
+            const filteredCards = getFilteredCardList(commercialFeedList, undefined, allWorkspaceCards);
+
+            // Then the card isn't offered again, since a record in another workspace says nothing about this workspace's assignment
+            expect(filteredCards).toStrictEqual([]);
+        });
+
         it('Should hide a commercial card whose encryptedCardNumber is assigned, and one whose name is assigned to a card without an encryptedCardNumber', () => {
             // Given one assigned card linked by encryptedCardNumber under an older mask, and a legacy assigned card with only a name
             const commercialFeedList = createMock<WorkspaceCardsList>({

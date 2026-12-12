@@ -244,15 +244,18 @@ function buildCompanyCardEntries(
         const entryEncryptedCardNumber = isOtherCardholdersEntry ? (card.encryptedCardNumber ?? card.cardName) : encryptedCardNumber;
 
         const existingEntry = entriesMap.get(entryKey);
-        const isRicherRecord = card.lastFourPAN && !existingEntry?.assignedCard?.lastFourPAN;
+        // The record with the card's own encryptedCardNumber is the one details and unassign must act on
+        const isRicherRecord = (card.lastFourPAN && !existingEntry?.assignedCard?.lastFourPAN) || (!!card.encryptedCardNumber && !existingEntry?.assignedCard?.encryptedCardNumber);
 
         // Skip duplicate when two assigned-card records (e.g. old-format + new-format) resolve to the same cardList entry.
         if (!existingEntry || isRicherRecord) {
             entriesMap.set(entryKey, {cardName: entryCardName, encryptedCardNumber: entryEncryptedCardNumber, isAssigned: true, assignedCard: card});
         }
 
-        // Leave an older card's name free so the same-name cardList entry, which is another card, still gets its own unassigned row
-        if (!olderCardNames.has(normalizeCardName(entryCardName))) {
+        // Leave the name free when the card is known by its number or is an older card, so a same-name cardList entry,
+        // which is another card, still gets its own unassigned row
+        const isLinkedByEncryptedCardNumber = !!card.encryptedCardNumber && cardListEncryptedCardNumbers.has(card.encryptedCardNumber);
+        if (!isLinkedByEncryptedCardNumber && !olderCardNames.has(normalizeCardName(entryCardName))) {
             existingNames.add(normalizeCardName(entryCardName));
         }
         existingEncryptedCardNumbers.add(entryEncryptedCardNumber);
