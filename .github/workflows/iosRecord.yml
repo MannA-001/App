@@ -1,0 +1,31 @@
+# #103875: replay the local fixture (HAR) in real Google Chrome on macOS and run the C+ gesture matrix.
+name: web mac record
+on:
+  push:
+    branches: ['ios-rec/**', 'web-rec/**']
+jobs:
+  record:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: .web-rec
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: .web-rec, sparse-checkout-cone-mode: false}
+      - name: Fetch HAR
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh release download ios-rec-bundles -R ${{ github.repository }} -p "$(cat har.txt)" -O fixture.har.zip
+      - name: Install Playwright
+        run: npm i --no-save --no-package-lock playwright@1.65.0 && npx playwright install ffmpeg && "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version
+      - name: Serve recorded fixture
+        run: mkdir -p har && unzip -q fixture.har.zip -d har && (node serve-har.cjs har 8096 > serve.log 2>&1 &) && sleep 3 && curl -sf -o /dev/null http://localhost:8096/r/1038750002
+      - name: Run gesture matrix (headed, real Chrome)
+        run: set -o pipefail; mkdir -p out && node gesture.cjs --port=8096 --chrome --headed --video=out 2>&1 | tee out/console.txt; cp serve.log out/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'web-rec-${{ matrix.runner }}', path: .web-rec/out}
