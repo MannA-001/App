@@ -213,9 +213,10 @@ describe('useReceiptDrop', () => {
         // Then both drafts already have the workspace chat participant and the open expense report ID when confirmation opens
         expect(mockedNavigate).toHaveBeenCalledTimes(1);
         expect(draftsAtNavigation).toHaveLength(2);
+        // Each dropped file is on exactly one draft
+        expect(draftsAtNavigation.map((draft) => draft?.receipt?.source).sort()).toEqual(['blob:receipt-1.jpg', 'blob:receipt-2.jpg']);
         for (const draft of draftsAtNavigation) {
             expect(draft?.reportID).toBe(EXPENSE_REPORT_ID);
-            expect(draft?.receipt?.source).toMatch(/^blob:receipt-[12]\.jpg$/);
             expect(draft?.participants).toEqual([
                 expect.objectContaining({
                     reportID: CHAT_REPORT_ID,
