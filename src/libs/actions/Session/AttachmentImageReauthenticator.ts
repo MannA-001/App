@@ -1,5 +1,6 @@
 import {reconnect} from '@libs/actions/Reconnect';
 import Log from '@libs/Log';
+import {setIsAuthenticating} from '@libs/Network/NetworkStore';
 import {getIsOffline} from '@libs/NetworkState';
 import reauthenticate from '@libs/Reauthentication';
 
@@ -83,6 +84,8 @@ function tryReauthenticate() {
         return;
     }
     reauthenticate().catch((error) => {
+        // Nothing here retries, so a failed attempt must not leave the request queue paused
+        setIsAuthenticating(false);
         Log.hmmm('Could not reauthenticate attachment image or receipt', {error});
     });
 }

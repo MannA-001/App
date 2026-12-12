@@ -279,7 +279,7 @@ describe('Reauthentication middleware', () => {
     });
 
     test('passes a jsonCode 408 in an Authenticate response body through unchanged', () => {
-        // Given an Authenticate response that arrives over HTTP 200 with jsonCode 408 in its body, which is how the server reports a deleted account
+        // Given an Authenticate response that arrives over HTTP 200 with jsonCode 408 in its body
         const resolve = jest.fn();
         const request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {
             command: 'Authenticate',
@@ -290,7 +290,7 @@ describe('Reauthentication middleware', () => {
 
         // When the middleware handles the resolved response
         return Reauthentication(Promise.resolve(response), request, false).then(() => {
-            // Then the body-level 408 still reaches the auth flow as a terminal failure, so the deleted-account sign-out keeps working
+            // Then the body-level 408 still reaches the auth flow unchanged, because only an HTTP 408 is a timeout
             expect(resolve).toHaveBeenCalledWith(response);
         });
     });

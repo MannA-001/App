@@ -1,5 +1,6 @@
 import {reconnect} from '@libs/actions/Reconnect';
 import activateReauthenticator from '@libs/actions/Session/AttachmentImageReauthenticator';
+import {isAuthenticating, setIsAuthenticating} from '@libs/Network/NetworkStore';
 import {getIsOffline} from '@libs/NetworkState';
 import reauthenticate from '@libs/Reauthentication';
 
@@ -32,6 +33,22 @@ describe('AttachmentImageReauthenticator', () => {
 
     afterAll(() => {
         jest.useRealTimers();
+    });
+
+    test('lets queued requests run again when signing in again fails', async () => {
+        // Given a receipt shown with an expired session, and a sign-in attempt that pauses the request queue and then fails, for example on a timeout
+        jest.mocked(reauthenticate).mockImplementationOnce(() => {
+            setIsAuthenticating(true);
+            return Promise.reject(new Error('Authenticate timed out'));
+        });
+        activateReauthenticator({authToken: 'timeoutToken', encryptedAuthToken: 'timeoutEncryptedToken'});
+
+        // When both waits are over and the sign-in attempt fails
+        await jest.advanceTimersByTimeAsync(TIME_BEFORE_RECONNECT_MS + TIME_BEFORE_REAUTHENTICATION_MS);
+
+        // Then the queue isn't left paused, since nothing here retries the sign-in
+        expect(reauthenticate).toHaveBeenCalledTimes(1);
+        expect(isAuthenticating()).toBe(false);
     });
 
     test('reconnects before reauthenticating', async () => {

@@ -1470,6 +1470,8 @@ const reauthenticatePusher = throttle(
                 Pusher.reconnect();
             })
             .catch(() => {
+                // Nothing here retries, so a failed attempt must not leave the request queue paused
+                NetworkStore.setIsAuthenticating(false);
                 console.debug('[PusherConnectionManager]', 'Unable to re-authenticate Pusher because we are offline.');
             });
     },
