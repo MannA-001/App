@@ -135,6 +135,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
 
     const [draftPolicyID, setDraftPolicyID] = useState<string>();
     const currentSelection = draftPolicyID ?? report.policyID;
+    const [isLoadingSelectedWorkspace = false] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_DRAFT_WORKSPACE}${currentSelection}`);
     // Freeze the workspace selected when the page opened so it stays pinned to the top for the whole open/focus cycle, even as the live selection changes.
     const initialSelection = useInitialSelection(currentSelection, {resetOnFocus: true});
 
@@ -294,7 +295,8 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         showButton: true,
         text: translate('common.save'),
         onConfirm: () => selectPolicy(currentSelection),
-        isDisabled: !currentSelection || currentSelection === report.policyID,
+        // Moving a distance expense before the picked workspace's rates arrive would price it with the old rate
+        isDisabled: !currentSelection || currentSelection === report.policyID || (hasDistanceRequest && isLoadingSelectedWorkspace),
     };
 
     if (!isMoneyRequestReport(report) || isMoneyRequestReportPendingDeletion(report)) {

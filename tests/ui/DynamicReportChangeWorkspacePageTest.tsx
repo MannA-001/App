@@ -26,6 +26,7 @@ const DESTINATION_POLICY_ID = 'policyC';
 
 let mockSelectRow: ((option: {policyID?: string}) => void) | undefined;
 let mockConfirm: (() => void) | undefined;
+let mockIsConfirmDisabled: boolean | undefined;
 
 jest.mock('@pages/inbox/report/withReportOrNotFound', () => () => (Component: React.ComponentType) => Component);
 // The page renders outside a navigator, so the selection is kept without the screen's focus events
@@ -36,9 +37,16 @@ jest.mock(
             selection,
 );
 jest.mock('@components/SelectionList', () => {
-    function MockSelectionList({onSelectRow, confirmButtonOptions}: {onSelectRow: (option: {policyID?: string}) => void; confirmButtonOptions: {onConfirm: () => void}}) {
+    function MockSelectionList({
+        onSelectRow,
+        confirmButtonOptions,
+    }: {
+        onSelectRow: (option: {policyID?: string}) => void;
+        confirmButtonOptions: {onConfirm: () => void; isDisabled?: boolean};
+    }) {
         mockSelectRow = onSelectRow;
         mockConfirm = confirmButtonOptions.onConfirm;
+        mockIsConfirmDisabled = confirmButtonOptions.isDisabled;
         return null;
     }
     return MockSelectionList;
@@ -140,6 +148,7 @@ describe('DynamicReportChangeWorkspacePage', () => {
         jest.clearAllMocks();
         mockSelectRow = undefined;
         mockConfirm = undefined;
+        mockIsConfirmDisabled = undefined;
         await Onyx.clear();
     });
 
@@ -154,6 +163,24 @@ describe('DynamicReportChangeWorkspacePage', () => {
         // Then its rates are requested before Save, so the move can price the expense at the new rate
         expect(openDraftWorkspaceRequest).toHaveBeenCalledTimes(1);
         expect(openDraftWorkspaceRequest).toHaveBeenCalledWith(DESTINATION_POLICY_ID);
+    });
+
+    it('keeps Save disabled until the picked workspace has finished loading', async () => {
+        // Given a distance expense and a destination workspace whose rates are still being read
+        await setUp(undefined);
+        act(() => mockSelectRow?.({policyID: DESTINATION_POLICY_ID}));
+        await act(() => Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_DRAFT_WORKSPACE}${DESTINATION_POLICY_ID}`, true));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Save can't run the move yet, because it would price the expense without the new rates
+        expect(mockIsConfirmDisabled).toBe(true);
+
+        // When the read finishes
+        await act(() => Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_DRAFT_WORKSPACE}${DESTINATION_POLICY_ID}`, false));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Save is available again
+        expect(mockIsConfirmDisabled).toBe(false);
     });
 
     it.each([

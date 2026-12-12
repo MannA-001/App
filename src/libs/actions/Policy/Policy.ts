@@ -4576,8 +4576,18 @@ function openDraftWorkspaceRequest(policyID: string) {
     }
 
     const params: OpenDraftWorkspaceRequestParams = {policyID};
-
-    API.read(READ_COMMANDS.OPEN_DRAFT_WORKSPACE_REQUEST, params);
+    const loadingKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_DRAFT_WORKSPACE}${policyID}` as const;
+    // An offline read applies none of its Onyx data, so nothing would clear the flag.
+    API.read(
+        READ_COMMANDS.OPEN_DRAFT_WORKSPACE_REQUEST,
+        params,
+        getIsOffline()
+            ? {}
+            : {
+                  optimisticData: [{onyxMethod: Onyx.METHOD.SET, key: loadingKey, value: true}],
+                  finallyData: [{onyxMethod: Onyx.METHOD.SET, key: loadingKey, value: false}],
+              },
+    );
 }
 
 /**

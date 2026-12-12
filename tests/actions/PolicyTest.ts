@@ -10450,6 +10450,35 @@ describe('actions/Policy', () => {
         });
     });
 
+    describe('openDraftWorkspaceRequest', () => {
+        const policy = createRandomPolicy(1);
+        const LOADING_KEY = `${ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_DRAFT_WORKSPACE}${policy.id}` as const;
+
+        afterEach(async () => {
+            mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+        });
+
+        it('sets the loading flag while the workspace is being read and clears it when the request finishes', async () => {
+            // Given a read of the workspace that hasn't been answered yet
+            mockFetch.pause?.();
+
+            // When the workspace is requested
+            Policy.openDraftWorkspaceRequest(policy.id);
+            await waitForBatchedUpdates();
+
+            // Then the flag is set, so the move picker can wait for the workspace's rates before saving
+            expect(await getOnyxValue(LOADING_KEY)).toBe(true);
+
+            // When the server answers
+            await mockFetch.resume?.();
+            await waitForBatchedUpdates();
+
+            // Then the flag is cleared, so Save is never left disabled
+            expect(await getOnyxValue(LOADING_KEY)).toBe(false);
+        });
+    });
+
     describe('openPolicyReceiptPartnersPage', () => {
         const policy = createRandomPolicy(1);
         const POLICY_KEY = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
