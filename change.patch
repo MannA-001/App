@@ -1,83 +1,44 @@
-diff --git a/.github/workflows/failureNotifier.yml b/.github/workflows/failureNotifier.yml
-index 334ab946ff9..6b608183b31 100644
---- a/.github/workflows/failureNotifier.yml
-+++ b/.github/workflows/failureNotifier.yml
-@@ -2,7 +2,7 @@ name: Notify on Workflow Failure
- 
- on:
-   workflow_run:
--    workflows: ['Process new code merged to main', 'Remote Build iOS', 'Remote Build Android']
-+    workflows: ['Process new code merged to main', 'Remote Build iOS', 'Remote Build Android', 'Seed Jest perf cache']
-     branches: [main]
-     types:
-       - completed
-diff --git a/.github/workflows/reassurePerformanceTests.yml b/.github/workflows/reassurePerformanceTests.yml
-index 19e7988c707..858fa865903 100644
---- a/.github/workflows/reassurePerformanceTests.yml
-+++ b/.github/workflows/reassurePerformanceTests.yml
-@@ -166,7 +166,8 @@ jobs:
-         shell: bash
-         env:
-           BASELINE_SHA: ${{ steps.baselineCommit.outputs.sha }}
--        run: NODE_OPTIONS=--experimental-vm-modules npx reassure --mode render-count --baseline --commit-hash="$BASELINE_SHA" -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --passWithNoTests ${{ steps.fullRun.outputs.any != 'true' && '--onlyChanged' || '' }}
-+        # The script of the checked-out commit, so an older commit runs with the Node flags it needs.
-+        run: npm run perf-test -- --mode render-count --baseline --commit-hash="$BASELINE_SHA" -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --passWithNoTests ${{ steps.fullRun.outputs.any != 'true' && '--onlyChanged' || '' }}
- 
-       # Compare against the seed job's notice on a recent push to main: near zero means the seed
-       # stopped running, roughly double means a second transform set is being written.
-@@ -233,7 +234,7 @@ jobs:
-         env:
-           BRANCH: ${{ github.head_ref }}
-           COMMIT_HASH: ${{ github.event.pull_request.head.sha }}
--        run: NODE_OPTIONS=--experimental-vm-modules npx reassure --mode render-count --branch="$BRANCH" --commit-hash="$COMMIT_HASH" --no-compare -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --passWithNoTests ${{ steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1' || '' }}
-+        run: npm run perf-test -- --mode render-count --branch="$BRANCH" --commit-hash="$COMMIT_HASH" --no-compare -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --passWithNoTests ${{ steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1' || '' }}
- 
-       # Compare against the seed job's notice on a recent push to main: near zero means the seed
-       # stopped running, roughly double means a second transform set is being written.
 diff --git a/.github/workflows/seedJestPerfCache.yml b/.github/workflows/seedJestPerfCache.yml
-index 5d64df700f9..aaf6f05dba3 100644
+index 5d64df700f9..36aabde9fb4 100644
 --- a/.github/workflows/seedJestPerfCache.yml
 +++ b/.github/workflows/seedJestPerfCache.yml
-@@ -57,7 +57,9 @@ jobs:
+@@ -49,15 +49,17 @@ jobs:
+           path: .jest-cache
+           key: ${{ format('{0}-{1}-jest-perf-{2}', runner.os, runner.arch, hashFiles('normalized-package-lock.json', 'patches/**', 'babel.config.js', 'config/babel/**', 'jest.config.js', '.nvmrc')) }}
+ 
+-      # Must be the invocation the perf jobs run: Jest hashes the serialized project config into every
+-      # entry's key, so a different testMatch populates a key space they never read. Left to fail the
++      # Must use the config and testMatch of the perf jobs: Jest hashes the serialized project config into
++      # every entry's key, so a different testMatch populates a key space they never read. Left to fail the
+       # job - the saves below imply success(), so no partial entry is written. Also runs when only the
+       # transform entry is missing, since the measure is the only thing that fills .jest-cache.
+       - name: Measure the baseline
          id: measureBaseline
          if: steps.lookupBaseline.outputs.cache-hit != 'true' || steps.restoreJestCache.outputs.cache-hit != 'true'
          shell: bash
 -        run: NODE_OPTIONS=--experimental-vm-modules npx reassure --mode render-count --baseline
 +        # One worker that restarts after every file, instead of Reassure's --runInBand: in one process, all files
 +        # together run out of memory.
-+        run: npm run perf-test -- --mode render-count --baseline -- --runInBand=false --maxWorkers=1 --workerIdleMemoryLimit=0
++        run: NODE_OPTIONS=--experimental-vm-modules npx reassure --mode render-count --baseline -- --runInBand=false --maxWorkers=1
  
        - name: Save this commit's baseline
          if: steps.lookupBaseline.outputs.cache-hit != 'true'
-diff --git a/.github/workflows/test.yml b/.github/workflows/test.yml
-index d6207e70246..73686a2abb7 100644
---- a/.github/workflows/test.yml
-+++ b/.github/workflows/test.yml
-@@ -19,7 +19,7 @@ jobs:
-     runs-on: blacksmith-4vcpu-ubuntu-2404
-     env:
-       CI: true
--      NODE_OPTIONS: '--experimental-vm-modules --max-old-space-size=8192'
-+      NODE_OPTIONS: '--max-old-space-size=8192'
-     strategy:
-       fail-fast: false
-       matrix:
 diff --git a/jest.config.js b/jest.config.js
-index 7e95dabcf2c..601dbbedea4 100644
+index 7e95dabcf2c..ba268545a13 100644
 --- a/jest.config.js
 +++ b/jest.config.js
-@@ -35,9 +35,6 @@ module.exports = {
-         '^.+\\.svg?$': 'jest-transformer-svg',
-     },
-     transformIgnorePatterns: [
--        // Jest loads these files as ES modules. Babel would turn them into CommonJS.
--        '<rootDir>/node_modules/react-native-nitro-sqlite/lib/module/',
--        '<rootDir>/node_modules/react-native-web/',
-         '<rootDir>/node_modules/(?!.*(react-native|expo|react-navigation|uuid|@shopify\/flash-list).*/)',
-         // Prevent Babel from transforming worklets in this file so they are treated as normal functions, otherwise FormatSelectionUtilsTest won't run.
-         '<rootDir>/node_modules/@expensify/react-native-live-markdown/lib/commonjs/parseExpensiMark.js',
+@@ -70,7 +70,8 @@ module.exports = {
+     setupFilesAfterEnv: ['<rootDir>/jest/setupAfterEnv.ts', ...(isPerfTestRun ? ['<rootDir>/tests/perf-test/setupAfterEnv.ts'] : [])],
+     testTimeout: 240000,
+     // Restarts a worker between suites once it holds this much memory, so long-lived CI workers don't get OOM killed.
+-    workerIdleMemoryLimit: '2GB',
++    // Performance tests need more memory, so a worker that runs them restarts after every suite.
++    workerIdleMemoryLimit: isPerfTestRun ? 0 : '2GB',
+     cacheDirectory: '<rootDir>/.jest-cache',
+     dependencyExtractor: '<rootDir>/jest/dependencyExtractor.ts',
+     coverageReporters: ['json', 'lcov', 'text-summary'],
 diff --git a/jest/resolver.ts b/jest/resolver.ts
-index 864d9a58da7..a2bf8a8870f 100644
+index 864d9a58da7..1c24a3427ec 100644
 --- a/jest/resolver.ts
 +++ b/jest/resolver.ts
 @@ -6,10 +6,15 @@
@@ -110,13 +71,13 @@ index 864d9a58da7..a2bf8a8870f 100644
  };
  
 +// Jest remembers the paths it resolves, except for aliases: `moduleNameMapper` turns `@libs/...` into an absolute path, and
-+// Jest looks that up again in every test file. So each worker remembers the absolute paths it found, together with
-+// everything the answer depends on. In watch mode nothing is remembered, because files can move between runs.
++// Jest looks that up again in every test file. So a worker remembers the absolute paths it found, together with everything
++// the answer depends on. Only worker processes do this: they live for one run, so in watch mode a moved file is found again.
 +const foundPaths = new Map<string, string>();
-+const isWatchMode = process.argv.some((argument) => argument.startsWith('--watch'));
++const isWorkerProcess = process.argv.at(1)?.includes('jest-worker') ?? false;
 +
 +const resolver: SyncResolver = (request, options) => {
-+    if (isWatchMode || !isAbsolute(request)) {
++    if (!isWorkerProcess || !isAbsolute(request)) {
 +        return findPath(request, options);
 +    }
 +    const key = [request, options.basedir, options.extensions, options.conditions].join('\0');
@@ -158,26 +119,9 @@ index ed5af6b6251..0f7f806f8e9 100644
        "license": "MIT",
        "dependencies": {
 diff --git a/package.json b/package.json
-index 8e96cd5c6b4..d3db4d5e483 100644
+index 8e96cd5c6b4..7fd8ea335f7 100644
 --- a/package.json
 +++ b/package.json
-@@ -45,11 +45,11 @@
-     "ios-hybrid-build": "bundle exec fastlane ios build_unsigned_hybrid",
-     "android-build": "bundle exec fastlane android build_local",
-     "android-hybrid-build": "bundle exec fastlane android build_local_hybrid",
--    "test": "TZ=utc NODE_OPTIONS=\"--experimental-vm-modules --max_old_space_size=8192\" jest",
--    "test:verbose": "TZ=utc NODE_OPTIONS=\"--experimental-vm-modules --max_old_space_size=4096\" JEST_VERBOSE=true jest",
--    "test:debug": "TZ=utc NODE_OPTIONS='--inspect-brk --experimental-vm-modules' jest --runInBand",
--    "perf-test": "NODE_OPTIONS=--experimental-vm-modules npx reassure",
--    "perf-local": "NODE_OPTIONS=--experimental-vm-modules npx reassure --testMatch '<rootDir>/tests/perf-local/**/*.perf-local.ts'",
-+    "test": "TZ=utc NODE_OPTIONS=\"--max_old_space_size=8192\" jest",
-+    "test:verbose": "TZ=utc NODE_OPTIONS=\"--max_old_space_size=4096\" JEST_VERBOSE=true jest",
-+    "test:debug": "TZ=utc NODE_OPTIONS='--inspect-brk' jest --runInBand",
-+    "perf-test": "NODE_OPTIONS= npx reassure",
-+    "perf-local": "NODE_OPTIONS= npx reassure --testMatch '<rootDir>/tests/perf-local/**/*.perf-local.ts'",
-     "typecheck": "bun scripts/typecheck.ts",
-     "lint": "bun scripts/lint/index.ts",
-     "lint-changed": "./scripts/lintChanged.sh",
 @@ -349,7 +349,7 @@
      "jest-circus": "30.5.2",
      "jest-cli": "30.5.2",
@@ -189,10 +133,10 @@ index 8e96cd5c6b4..d3db4d5e483 100644
      "lefthook": "2.1.9",
 diff --git a/patches/jest-runtime/details.md b/patches/jest-runtime/details.md
 new file mode 100644
-index 00000000000..58345eb3dac
+index 00000000000..93d7014594b
 --- /dev/null
 +++ b/patches/jest-runtime/details.md
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,28 @@
 +# `jest-runtime` patches
 +
 +### [jest-runtime+30.5.2+001+skip-source-read-when-transform-is-cached.patch](jest-runtime+30.5.2+001+skip-source-read-when-transform-is-cached.patch)
@@ -201,11 +145,24 @@ index 00000000000..58345eb3dac
 +
 +    ```
 +    Jest read the source of every module again in every test file, even when its transformed code was already in memory.
-+    This patch only reads it when the transform is not cached, which makes our tests faster and uses less memory.
-+    Remove it once we update to a Jest version that includes the upstream PR.
++    With this patch it only reads the source when the transform is not cached. It is the same change as the upstream PR.
 +    ```
 +
 +- Upstream PR/issue: https://github.com/jestjs/jest/pull/16505
++- E/App issue: To be added
++- PR introducing patch: To be added
++
++### [jest-runtime+30.5.2+002+reuse-compiled-code-between-test-files.patch](jest-runtime+30.5.2+002+reuse-compiled-code-between-test-files.patch)
++
++- Reason:
++
++    ```
++    With --experimental-vm-modules, Node keeps V8 from reusing the compiled code of a script that comes with an
++    importModuleDynamically callback, and Jest passed one for every module. So every test file compiled the whole app again.
++    With this patch only modules that contain a dynamic import get the callback. Nothing else can call it.
++    ```
++
++- Upstream PR/issue: To be added
 +- E/App issue: To be added
 +- PR introducing patch: To be added
 diff --git a/patches/jest-runtime/jest-runtime+30.5.2+001+skip-source-read-when-transform-is-cached.patch b/patches/jest-runtime/jest-runtime+30.5.2+001+skip-source-read-when-transform-is-cached.patch
@@ -246,3 +203,24 @@ index 00000000000..52d9c193a8c
 +     this.transforms.set(filename, transformedFile);
 +     if (transformedFile.sourceMapPath) {
 +       this.sourceMaps.set(filename, transformedFile.sourceMapPath);
+diff --git a/patches/jest-runtime/jest-runtime+30.5.2+002+reuse-compiled-code-between-test-files.patch b/patches/jest-runtime/jest-runtime+30.5.2+002+reuse-compiled-code-between-test-files.patch
+new file mode 100644
+index 00000000000..b0e1573a964
+--- /dev/null
++++ b/patches/jest-runtime/jest-runtime+30.5.2+002+reuse-compiled-code-between-test-files.patch
+@@ -0,0 +1,15 @@
++diff --git a/node_modules/jest-runtime/build/index.js b/node_modules/jest-runtime/build/index.js
++index 266c330..8dc7a8a 100644
++--- a/node_modules/jest-runtime/build/index.js
+++++ b/node_modules/jest-runtime/build/index.js
++@@ -3082,7 +3082,9 @@ class ModuleExecutor {
++         filename: scriptFilename,
++         // The fourth argument (the import phase) is missing from
++         // @types/node@18's callback type - hence the rest parameter.
++-        importModuleDynamically: async (specifier, _function, importAttributes, ...rest) => {
+++        // Node keeps V8 from reusing the compiled code of a script with this
+++        // callback, so only pass it to code that contains a dynamic import.
+++        importModuleDynamically: !/\bimport\s*[(.]/.test(scriptSource) ? undefined : async (specifier, _function, importAttributes, ...rest) => {
++           (0, _jestUtil().invariant)(_nodeCapabilities.runtimeSupportsVmModules, 'You need to run with a version of node that supports ES Modules in the VM API. See https://jestjs.io/docs/ecmascript-modules');
++           return this.dynamicImport(specifier, scriptFilename, vmContext, importAttributes, rest[0]);
++         },
