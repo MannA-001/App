@@ -1,44 +1,56 @@
+diff --git a/.github/workflows/failureNotifier.yml b/.github/workflows/failureNotifier.yml
+index 334ab946ff9..6b608183b31 100644
+--- a/.github/workflows/failureNotifier.yml
++++ b/.github/workflows/failureNotifier.yml
+@@ -2,7 +2,7 @@ name: Notify on Workflow Failure
+ 
+ on:
+   workflow_run:
+-    workflows: ['Process new code merged to main', 'Remote Build iOS', 'Remote Build Android']
++    workflows: ['Process new code merged to main', 'Remote Build iOS', 'Remote Build Android', 'Seed Jest perf cache']
+     branches: [main]
+     types:
+       - completed
 diff --git a/.github/workflows/reassurePerformanceTests.yml b/.github/workflows/reassurePerformanceTests.yml
-index 19e7988c707..94a6fc48954 100644
+index 19e7988c707..858fa865903 100644
 --- a/.github/workflows/reassurePerformanceTests.yml
 +++ b/.github/workflows/reassurePerformanceTests.yml
-@@ -166,7 +166,7 @@ jobs:
+@@ -166,7 +166,8 @@ jobs:
          shell: bash
          env:
            BASELINE_SHA: ${{ steps.baselineCommit.outputs.sha }}
 -        run: NODE_OPTIONS=--experimental-vm-modules npx reassure --mode render-count --baseline --commit-hash="$BASELINE_SHA" -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --passWithNoTests ${{ steps.fullRun.outputs.any != 'true' && '--onlyChanged' || '' }}
-+        run: npx reassure --mode render-count --baseline --commit-hash="$BASELINE_SHA" -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --passWithNoTests ${{ steps.fullRun.outputs.any != 'true' && '--onlyChanged' || '' }}
++        # The script of the checked-out commit, so an older commit runs with the Node flags it needs.
++        run: npm run perf-test -- --mode render-count --baseline --commit-hash="$BASELINE_SHA" -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --passWithNoTests ${{ steps.fullRun.outputs.any != 'true' && '--onlyChanged' || '' }}
  
        # Compare against the seed job's notice on a recent push to main: near zero means the seed
        # stopped running, roughly double means a second transform set is being written.
-@@ -233,7 +233,7 @@ jobs:
+@@ -233,7 +234,7 @@ jobs:
          env:
            BRANCH: ${{ github.head_ref }}
            COMMIT_HASH: ${{ github.event.pull_request.head.sha }}
 -        run: NODE_OPTIONS=--experimental-vm-modules npx reassure --mode render-count --branch="$BRANCH" --commit-hash="$COMMIT_HASH" --no-compare -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --passWithNoTests ${{ steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1' || '' }}
-+        run: npx reassure --mode render-count --branch="$BRANCH" --commit-hash="$COMMIT_HASH" --no-compare -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --passWithNoTests ${{ steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1' || '' }}
++        run: npm run perf-test -- --mode render-count --branch="$BRANCH" --commit-hash="$COMMIT_HASH" --no-compare -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --passWithNoTests ${{ steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1' || '' }}
  
        # Compare against the seed job's notice on a recent push to main: near zero means the seed
        # stopped running, roughly double means a second transform set is being written.
 diff --git a/.github/workflows/seedJestPerfCache.yml b/.github/workflows/seedJestPerfCache.yml
-index 5d64df700f9..be6f9f84671 100644
+index 5d64df700f9..aaf6f05dba3 100644
 --- a/.github/workflows/seedJestPerfCache.yml
 +++ b/.github/workflows/seedJestPerfCache.yml
-@@ -57,7 +57,11 @@ jobs:
+@@ -57,7 +57,9 @@ jobs:
          id: measureBaseline
          if: steps.lookupBaseline.outputs.cache-hit != 'true' || steps.restoreJestCache.outputs.cache-hit != 'true'
          shell: bash
 -        run: NODE_OPTIONS=--experimental-vm-modules npx reassure --mode render-count --baseline
-+        env:
-+          # Reassure's default arguments, with one worker instead of --runInBand, so `workerIdleMemoryLimit` in
-+          # jest.config.js can restart it between files. In one process, all files together run out of memory.
-+          TEST_RUNNER_ARGS: '--maxWorkers=1 --testMatch "**/__perf__/**/*.[jt]s?(x)" "**/*.(perf|perf-test).[jt]s?(x)"'
-+        run: npx reassure --mode render-count --baseline
++        # One worker that restarts after every file, instead of Reassure's --runInBand: in one process, all files
++        # together run out of memory.
++        run: npm run perf-test -- --mode render-count --baseline -- --runInBand=false --maxWorkers=1 --workerIdleMemoryLimit=0
  
        - name: Save this commit's baseline
          if: steps.lookupBaseline.outputs.cache-hit != 'true'
 diff --git a/.github/workflows/test.yml b/.github/workflows/test.yml
-index d6207e70246..c557df5c65c 100644
+index d6207e70246..73686a2abb7 100644
 --- a/.github/workflows/test.yml
 +++ b/.github/workflows/test.yml
 @@ -19,7 +19,7 @@ jobs:
@@ -50,15 +62,6 @@ index d6207e70246..c557df5c65c 100644
      strategy:
        fail-fast: false
        matrix:
-@@ -58,7 +58,7 @@ jobs:
- 
-       # On PRs, only the tests that import a changed file. Pushes to main and deploys run everything.
-       - name: Jest tests
--        run: npm test -- --silent --shard=${{ fromJSON(matrix.chunk) }}/${{ strategy.job-total }} --maxWorkers=3 --coverage --coverageDirectory=coverage/shard-${{ matrix.chunk }} ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1 --passWithNoTests' || '' }}
-+        run: npm test -- --silent --shard=${{ fromJSON(matrix.chunk) }}/${{ strategy.job-total }} --maxWorkers=4 --coverage --coverageDirectory=coverage/shard-${{ matrix.chunk }} ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1 --passWithNoTests' || '' }}
- 
-       - name: Jest tests that read files instead of importing them
-         if: ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && matrix.chunk == 1 }}
 diff --git a/jest.config.js b/jest.config.js
 index 7e95dabcf2c..601dbbedea4 100644
 --- a/jest.config.js
@@ -74,19 +77,26 @@ index 7e95dabcf2c..601dbbedea4 100644
          // Prevent Babel from transforming worklets in this file so they are treated as normal functions, otherwise FormatSelectionUtilsTest won't run.
          '<rootDir>/node_modules/@expensify/react-native-live-markdown/lib/commonjs/parseExpensiMark.js',
 diff --git a/jest/resolver.ts b/jest/resolver.ts
-index 864d9a58da7..606e34e6086 100644
+index 864d9a58da7..a2bf8a8870f 100644
 --- a/jest/resolver.ts
 +++ b/jest/resolver.ts
-@@ -10,6 +10,8 @@ import {createRequire} from 'node:module';
+@@ -6,10 +6,15 @@
+ // Jest `require`s this file untransformed, so Node strips the types and loads it as an ES module: Jest reads the `sync`
+ // export, and both resolvers are untyped CommonJS loaded through `createRequire`.
+ import {createRequire} from 'node:module';
++import {isAbsolute} from 'node:path';
+ 
  type ResolverOptions = {
      /** The directory of the file that makes the request */
      basedir: string;
 +    /** The package.json export conditions to resolve with, such as `require` */
 +    conditions?: string[];
++    /** The file extensions to try, in order, such as `.ios.ts` */
++    extensions?: string[];
      defaultResolver: SyncResolver;
  };
  
-@@ -30,7 +32,7 @@ const platformResolver: SyncResolver = (request, options) =>
+@@ -30,7 +35,7 @@ const platformResolver: SyncResolver = (request, options) =>
  // program skips them, and when a test loads one of them on purpose, its own bare imports of other web-only files
  // (e.g. `@libs/LauncherStack` for `LauncherStack.web.ts`) only exist as `.web` files. Fall back to those, for paths
  // requested from App code only: a package in `node_modules` never imports an App file.
@@ -95,20 +105,21 @@ index 864d9a58da7..606e34e6086 100644
      try {
          return platformResolver(request, options);
      } catch (error) {
-@@ -50,5 +52,24 @@ const resolver: SyncResolver = (request, options) => {
+@@ -50,5 +55,25 @@ const resolver: SyncResolver = (request, options) => {
      }
  };
  
-+// Jest asks for the same aliased paths (`@libs/...`) again in every test file, so each worker remembers the ones it found.
-+// A path that wasn't found is looked up again. In watch mode nothing is remembered, because files can move between runs.
++// Jest remembers the paths it resolves, except for aliases: `moduleNameMapper` turns `@libs/...` into an absolute path, and
++// Jest looks that up again in every test file. So each worker remembers the absolute paths it found, together with
++// everything the answer depends on. In watch mode nothing is remembered, because files can move between runs.
 +const foundPaths = new Map<string, string>();
 +const isWatchMode = process.argv.some((argument) => argument.startsWith('--watch'));
 +
 +const resolver: SyncResolver = (request, options) => {
-+    if (isWatchMode) {
++    if (isWatchMode || !isAbsolute(request)) {
 +        return findPath(request, options);
 +    }
-+    const key = [request, options.basedir, ...(options.conditions ?? [])].join('\0');
++    const key = [request, options.basedir, options.extensions, options.conditions].join('\0');
 +    const foundPath = foundPaths.get(key);
 +    if (foundPath !== undefined) {
 +        return foundPath;
@@ -121,7 +132,7 @@ index 864d9a58da7..606e34e6086 100644
  export default resolver;
  export {resolver as sync};
 diff --git a/package-lock.json b/package-lock.json
-index ed5af6b6251..036e11ff3cc 100644
+index ed5af6b6251..0f7f806f8e9 100644
 --- a/package-lock.json
 +++ b/package-lock.json
 @@ -272,7 +272,7 @@
@@ -133,15 +144,7 @@ index ed5af6b6251..036e11ff3cc 100644
          "jest-transformer-svg": "^2.0.1",
          "knip": "^6.34.0",
          "lefthook": "2.1.9",
-@@ -33167,7 +33167,6 @@
-     },
-     "node_modules/fsevents": {
-       "version": "2.3.3",
--      "dev": true,
-       "license": "MIT",
-       "optional": true,
-       "os": [
-@@ -37087,9 +37086,9 @@
+@@ -37087,9 +37087,9 @@
        }
      },
      "node_modules/jest-expo": {
@@ -155,7 +158,7 @@ index ed5af6b6251..036e11ff3cc 100644
        "license": "MIT",
        "dependencies": {
 diff --git a/package.json b/package.json
-index 8e96cd5c6b4..d898483f6cc 100644
+index 8e96cd5c6b4..d3db4d5e483 100644
 --- a/package.json
 +++ b/package.json
 @@ -45,11 +45,11 @@
@@ -170,8 +173,8 @@ index 8e96cd5c6b4..d898483f6cc 100644
 +    "test": "TZ=utc NODE_OPTIONS=\"--max_old_space_size=8192\" jest",
 +    "test:verbose": "TZ=utc NODE_OPTIONS=\"--max_old_space_size=4096\" JEST_VERBOSE=true jest",
 +    "test:debug": "TZ=utc NODE_OPTIONS='--inspect-brk' jest --runInBand",
-+    "perf-test": "npx reassure",
-+    "perf-local": "npx reassure --testMatch '<rootDir>/tests/perf-local/**/*.perf-local.ts'",
++    "perf-test": "NODE_OPTIONS= npx reassure",
++    "perf-local": "NODE_OPTIONS= npx reassure --testMatch '<rootDir>/tests/perf-local/**/*.perf-local.ts'",
      "typecheck": "bun scripts/typecheck.ts",
      "lint": "bun scripts/lint/index.ts",
      "lint-changed": "./scripts/lintChanged.sh",
