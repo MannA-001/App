@@ -189,24 +189,32 @@ index 00000000000..52d9c193a8c
 +       this.sourceMaps.set(filename, transformedFile.sourceMapPath);
 diff --git a/patches/jest-runtime/jest-runtime+30.5.2+002+reuse-compiled-code-between-test-files.patch b/patches/jest-runtime/jest-runtime+30.5.2+002+reuse-compiled-code-between-test-files.patch
 new file mode 100644
-index 00000000000..49ffe15ba93
+index 00000000000..455b05f1073
 --- /dev/null
 +++ b/patches/jest-runtime/jest-runtime+30.5.2+002+reuse-compiled-code-between-test-files.patch
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,25 @@
 +diff --git a/node_modules/jest-runtime/build/index.js b/node_modules/jest-runtime/build/index.js
-+index 266c330..b62b55f 100644
++index 266c330..da0fd5c 100644
 +--- a/node_modules/jest-runtime/build/index.js
 ++++ b/node_modules/jest-runtime/build/index.js
-+@@ -3082,7 +3082,11 @@ class ModuleExecutor {
++@@ -2979,6 +2979,9 @@ class CjsParseError extends SyntaxError {
++   }
++ }
++ exports.CjsParseError = CjsParseError;
+++// Finds `import(`, `eval` and `Function(...)` in code. Not Istanbul's
+++// `Function("return this")`, which is in every file with coverage.
+++const REACHES_DYNAMIC_IMPORT = /\bimport\s*(?:\(|\/[*/]|\.\s*(?:source|defer)\b)|\beval\b(?!\s*[\w\\])|\bFunction\s*\((?!"return this"\))/;
++ class ModuleExecutor {
++   injectedModuleParameters;
++   resolution;
++@@ -3082,7 +3085,9 @@ class ModuleExecutor {
 +         filename: scriptFilename,
 +         // The fourth argument (the import phase) is missing from
 +         // @types/node@18's callback type - hence the rest parameter.
 +-        importModuleDynamically: async (specifier, _function, importAttributes, ...rest) => {
 ++        // Node keeps V8 from reusing the compiled code of a script with this
-++        // callback, so only pass it to code that can reach a dynamic import:
-++        // with `import(`, `eval` or `Function(...)`. The exception is Istanbul's
-++        // `Function("return this")`, which is in every file with coverage.
-++        importModuleDynamically: !/\bimport\s*[(./]|\beval\b|\bFunction\s*\((?!"return this"\))/.test(scriptSource) ? undefined : async (specifier, _function, importAttributes, ...rest) => {
+++        // callback, so only pass it to code that can reach a dynamic import.
+++        importModuleDynamically: !REACHES_DYNAMIC_IMPORT.test(scriptSource) ? undefined : async (specifier, _function, importAttributes, ...rest) => {
 +           (0, _jestUtil().invariant)(_nodeCapabilities.runtimeSupportsVmModules, 'You need to run with a version of node that supports ES Modules in the VM API. See https://jestjs.io/docs/ecmascript-modules');
 +           return this.dynamicImport(specifier, scriptFilename, vmContext, importAttributes, rest[0]);
 +         },
