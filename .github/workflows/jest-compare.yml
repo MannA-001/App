@@ -1,4 +1,4 @@
-name: Jest with the final change that keeps the flag
+name: Jest with the final version
 on: push
 permissions:
   contents: read

@@ -1,5 +1,5 @@
 diff --git a/.github/workflows/seedJestPerfCache.yml b/.github/workflows/seedJestPerfCache.yml
-index 5d64df700f9..36aabde9fb4 100644
+index 5d64df700f9..2de7723c6c7 100644
 --- a/.github/workflows/seedJestPerfCache.yml
 +++ b/.github/workflows/seedJestPerfCache.yml
 @@ -49,15 +49,17 @@ jobs:
@@ -17,47 +17,31 @@ index 5d64df700f9..36aabde9fb4 100644
          if: steps.lookupBaseline.outputs.cache-hit != 'true' || steps.restoreJestCache.outputs.cache-hit != 'true'
          shell: bash
 -        run: NODE_OPTIONS=--experimental-vm-modules npx reassure --mode render-count --baseline
-+        # One worker that restarts after every file, instead of Reassure's --runInBand: in one process, all files
-+        # together run out of memory.
++        # One worker instead of Reassure's --runInBand, so `workerIdleMemoryLimit` in jest.config.js applies and restarts it
++        # between files. In a single process, all files together run out of memory.
 +        run: NODE_OPTIONS=--experimental-vm-modules npx reassure --mode render-count --baseline -- --runInBand=false --maxWorkers=1
  
        - name: Save this commit's baseline
          if: steps.lookupBaseline.outputs.cache-hit != 'true'
-diff --git a/jest.config.js b/jest.config.js
-index 7e95dabcf2c..ba268545a13 100644
---- a/jest.config.js
-+++ b/jest.config.js
-@@ -70,7 +70,8 @@ module.exports = {
-     setupFilesAfterEnv: ['<rootDir>/jest/setupAfterEnv.ts', ...(isPerfTestRun ? ['<rootDir>/tests/perf-test/setupAfterEnv.ts'] : [])],
-     testTimeout: 240000,
-     // Restarts a worker between suites once it holds this much memory, so long-lived CI workers don't get OOM killed.
--    workerIdleMemoryLimit: '2GB',
-+    // Performance tests need more memory, so a worker that runs them restarts after every suite.
-+    workerIdleMemoryLimit: isPerfTestRun ? 0 : '2GB',
-     cacheDirectory: '<rootDir>/.jest-cache',
-     dependencyExtractor: '<rootDir>/jest/dependencyExtractor.ts',
-     coverageReporters: ['json', 'lcov', 'text-summary'],
 diff --git a/jest/resolver.ts b/jest/resolver.ts
-index 864d9a58da7..1c24a3427ec 100644
+index 864d9a58da7..a3847096f08 100644
 --- a/jest/resolver.ts
 +++ b/jest/resolver.ts
-@@ -6,10 +6,15 @@
- // Jest `require`s this file untransformed, so Node strips the types and loads it as an ES module: Jest reads the `sync`
- // export, and both resolvers are untyped CommonJS loaded through `createRequire`.
- import {createRequire} from 'node:module';
-+import {isAbsolute} from 'node:path';
- 
+@@ -10,7 +10,13 @@ import {createRequire} from 'node:module';
  type ResolverOptions = {
      /** The directory of the file that makes the request */
      basedir: string;
 +    /** The package.json export conditions to resolve with, such as `require` */
 +    conditions?: string[];
+     defaultResolver: SyncResolver;
 +    /** The file extensions to try, in order, such as `.ios.ts` */
 +    extensions?: string[];
-     defaultResolver: SyncResolver;
++    /** The root folder of the App */
++    rootDir: string;
  };
  
-@@ -30,7 +35,7 @@ const platformResolver: SyncResolver = (request, options) =>
+ /** The subset of Jest's `SyncResolver` (from `jest-resolve`) that this file relies on. */
+@@ -30,7 +36,7 @@ const platformResolver: SyncResolver = (request, options) =>
  // program skips them, and when a test loads one of them on purpose, its own bare imports of other web-only files
  // (e.g. `@libs/LauncherStack` for `LauncherStack.web.ts`) only exist as `.web` files. Fall back to those, for paths
  // requested from App code only: a package in `node_modules` never imports an App file.
@@ -66,21 +50,21 @@ index 864d9a58da7..1c24a3427ec 100644
      try {
          return platformResolver(request, options);
      } catch (error) {
-@@ -50,5 +55,25 @@ const resolver: SyncResolver = (request, options) => {
+@@ -50,5 +56,25 @@ const resolver: SyncResolver = (request, options) => {
      }
  };
  
 +// Jest remembers the paths it resolves, except for aliases: `moduleNameMapper` turns `@libs/...` into an absolute path, and
-+// Jest looks that up again in every test file. So a worker remembers the absolute paths it found, together with everything
++// Jest looks that up again in every test file. So a worker remembers the App's own files it found, together with everything
 +// the answer depends on. Only worker processes do this: they live for one run, so in watch mode a moved file is found again.
 +const foundPaths = new Map<string, string>();
 +const isWorkerProcess = process.argv.at(1)?.includes('jest-worker') ?? false;
 +
 +const resolver: SyncResolver = (request, options) => {
-+    if (!isWorkerProcess || !isAbsolute(request)) {
++    if (!isWorkerProcess || !request.startsWith(`${options.rootDir}/`)) {
 +        return findPath(request, options);
 +    }
-+    const key = [request, options.basedir, options.extensions, options.conditions].join('\0');
++    const key = [request, options.basedir, String(options.extensions), String(options.conditions)].join('\0');
 +    const foundPath = foundPaths.get(key);
 +    if (foundPath !== undefined) {
 +        return foundPath;
@@ -133,7 +117,7 @@ index 8e96cd5c6b4..7fd8ea335f7 100644
      "lefthook": "2.1.9",
 diff --git a/patches/jest-runtime/details.md b/patches/jest-runtime/details.md
 new file mode 100644
-index 00000000000..93d7014594b
+index 00000000000..93be0fc597f
 --- /dev/null
 +++ b/patches/jest-runtime/details.md
 @@ -0,0 +1,28 @@
@@ -159,7 +143,7 @@ index 00000000000..93d7014594b
 +    ```
 +    With --experimental-vm-modules, Node keeps V8 from reusing the compiled code of a script that comes with an
 +    importModuleDynamically callback, and Jest passed one for every module. So every test file compiled the whole app again.
-+    With this patch only modules that contain a dynamic import get the callback. Nothing else can call it.
++    With this patch only code that can reach a dynamic import gets the callback.
 +    ```
 +
 +- Upstream PR/issue: To be added
@@ -205,22 +189,24 @@ index 00000000000..52d9c193a8c
 +       this.sourceMaps.set(filename, transformedFile.sourceMapPath);
 diff --git a/patches/jest-runtime/jest-runtime+30.5.2+002+reuse-compiled-code-between-test-files.patch b/patches/jest-runtime/jest-runtime+30.5.2+002+reuse-compiled-code-between-test-files.patch
 new file mode 100644
-index 00000000000..b0e1573a964
+index 00000000000..49ffe15ba93
 --- /dev/null
 +++ b/patches/jest-runtime/jest-runtime+30.5.2+002+reuse-compiled-code-between-test-files.patch
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,17 @@
 +diff --git a/node_modules/jest-runtime/build/index.js b/node_modules/jest-runtime/build/index.js
-+index 266c330..8dc7a8a 100644
++index 266c330..b62b55f 100644
 +--- a/node_modules/jest-runtime/build/index.js
 ++++ b/node_modules/jest-runtime/build/index.js
-+@@ -3082,7 +3082,9 @@ class ModuleExecutor {
++@@ -3082,7 +3082,11 @@ class ModuleExecutor {
 +         filename: scriptFilename,
 +         // The fourth argument (the import phase) is missing from
 +         // @types/node@18's callback type - hence the rest parameter.
 +-        importModuleDynamically: async (specifier, _function, importAttributes, ...rest) => {
 ++        // Node keeps V8 from reusing the compiled code of a script with this
-++        // callback, so only pass it to code that contains a dynamic import.
-++        importModuleDynamically: !/\bimport\s*[(.]/.test(scriptSource) ? undefined : async (specifier, _function, importAttributes, ...rest) => {
+++        // callback, so only pass it to code that can reach a dynamic import:
+++        // with `import(`, `eval` or `Function(...)`. The exception is Istanbul's
+++        // `Function("return this")`, which is in every file with coverage.
+++        importModuleDynamically: !/\bimport\s*[(./]|\beval\b|\bFunction\s*\((?!"return this"\))/.test(scriptSource) ? undefined : async (specifier, _function, importAttributes, ...rest) => {
 +           (0, _jestUtil().invariant)(_nodeCapabilities.runtimeSupportsVmModules, 'You need to run with a version of node that supports ES Modules in the VM API. See https://jestjs.io/docs/ecmascript-modules');
 +           return this.dynamicImport(specifier, scriptFilename, vmContext, importAttributes, rest[0]);
 +         },
