@@ -1,0 +1,325 @@
+"""Taps with exact timing: posts touches straight to the running Maestro test driver, so nothing reads the screen while an animation runs.
+run(seq, out) plays one sequence and writes drive.jsonl (host time of every touch, and what was on screen after it)."""
+import glob
+import json
+import os
+import re
+import subprocess
+import time
+import urllib.request
+
+APP = 'com.expensify.chat.dev'
+PORT = None
+
+
+def call(path, body=None, timeout=60, port=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(f'http://127.0.0.1:{port or PORT}/{path}', data=data, headers={'Content-Type': 'application/json'})
+    return urllib.request.urlopen(req, timeout=timeout).read()
+
+
+def find_port(out):
+    """22087 when run.sh fixed the port; else what is listening, or the port Maestro wrote in its log."""
+    text = subprocess.run(['lsof', '-nP', '-iTCP', '-sTCP:LISTEN'], capture_output=True, text=True).stdout
+    ports = ['22087'] + re.findall(r':(\d+) \(LISTEN\)', text)
+    for root in (out, os.path.expanduser('~/.maestro/tests')):
+        for log in sorted(glob.glob(root + '/**/*.log', recursive=True), key=os.path.getmtime)[-3:]:
+            ports += re.findall(r'(?:using port |starting server 127\.0\.0\.1:)(\d+)', open(log, errors='replace').read())[-1:]
+    for port in dict.fromkeys(ports):
+        try:
+            if b'ok' in call('status', timeout=3, port=port):
+                return port
+        except Exception:
+            pass
+    raise RuntimeError(f'no test driver on {ports}\n{text}')
+
+
+class Player:
+    def __init__(self, out):
+        self.log = open(out + '/drive.jsonl', 'a', buffering=1)
+        size = json.loads(call('deviceInfo'))
+        self.w, self.h = size['widthPoints'], size['heightPoints']
+        self.note('device', **size)
+
+    def note(self, what, **more):
+        self.log.write(json.dumps({'t': round(time.time(), 3), 'what': what, **more}) + '\n')
+
+    def tap(self, xy, name):
+        self.note('tap ' + name, xy=xy)
+        call('touch', {'x': xy[0], 'y': xy[1]})
+
+    def scroll_menu(self):
+        """A short flick up inside the bottom sheet, to its end."""
+        self.note('scroll menu')
+        call('swipeV2', {'startX': self.w / 2, 'startY': self.h * 0.85, 'endX': self.w / 2, 'endY': self.h * 0.55, 'duration': 0.15})
+
+    def labels(self):
+        """Every labelled element on screen, in tree order (the top window comes last)."""
+        found = []
+
+        def walk(node):
+            frame = node.get('frame') or {}
+            text = node.get('label') or node.get('title') or ''
+            if text and frame.get('Width') and frame.get('Height'):
+                found.append((text, frame['X'] + frame['Width'] / 2, frame['Y'] + frame['Height'] / 2, frame['Height']))
+            for child in node.get('children') or []:
+                walk(child)
+
+        walk(json.loads(call('viewHierarchy', {'appIds': [APP], 'excludeKeyboardElements': False}))['axElement'])
+        return found
+
+    def find(self, pattern, below=0):
+        hits = [e for e in self.labels() if re.fullmatch(pattern, e[0]) and below < e[2] < self.h]
+        return (round(hits[-1][1], 1), round(hits[-1][2], 1)) if hits else None
+
+    def has(self, row):
+        """Is the menu row there, even below the fold?"""
+        return any(e[0] == row or e[0].startswith(row + ',') for e in self.labels())
+
+    def sees(self, pattern):
+        return any(re.fullmatch(pattern, e[0]) and 0 < e[2] < self.h for e in self.labels())
+
+
+class Quick:
+    """Touches closer together than the test driver allows (it needs about 0.4 s for each): clicks into the window of the Simulator app, see taps.swift."""
+
+    def __init__(self, p):
+        self.p, self.tool = p, '/tmp/h2-taps'
+        if not os.path.exists(self.tool):
+            subprocess.run(['swiftc', '-O', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'taps.swift'), '-o', self.tool], check=True, timeout=300)
+        subprocess.run(['defaults', 'write', 'com.apple.iphonesimulator', 'ShowChrome', '-bool', 'false'], check=True)
+        xcode = subprocess.run(['xcode-select', '-p'], capture_output=True, text=True).stdout.strip()
+        subprocess.run(['open', '-a', xcode + '/Applications/Simulator.app'], check=True)
+        for _ in range(60):
+            where = subprocess.run([self.tool, 'where'], capture_output=True, text=True)
+            if where.returncode == 0:
+                break
+            time.sleep(1)
+        time.sleep(5)
+        p.note('simulator window', where=subprocess.run([self.tool, 'where'], capture_output=True, text=True).stdout.strip())
+
+    def play(self, *steps):
+        """steps = (ms, place, name). Answers with the time of the first touch."""
+        done = subprocess.run([self.tool, 'play', str(self.p.w), str(self.p.h)] + [f'{ms}:{xy[0]}:{xy[1]}' for ms, xy, _ in steps], capture_output=True, text=True, timeout=120)
+        stamps = [float(x) for x in done.stdout.split()]
+        for (_, xy, name), at in zip(steps, stamps):
+            self.p.log.write(json.dumps({'t': at, 'what': 'tap ' + name, 'xy': xy, 'quick': True}) + '\n')
+        return stamps
+
+
+SEQS = {
+    # name: (the button that opens the menu, menu row, a text only the window has, its close button, is the row below the fold)
+    'report': ('More', 'Delete', 'Delete report', 'Cancel', True),
+    'expense': ('More', 'Delete', 'Delete expense', 'Cancel', True),
+    'paid': ('More', 'Cancel payment', 'Are you sure that you want to cancel this payment.*', 'Dismiss', False),
+    # The next two run their option at the press and wait for the menu themselves (shouldPassMenuHidden)
+    'unapprove': ('More', 'Unapprove', 'Unapprove report', 'Cancel', False),
+    'switch': ('Switch', 'Jamie Reed', 'GPS tracking in progress', 'Cancel', False),
+}
+
+
+def wait_for(p, pattern, below=0, seconds=25):
+    """Only used outside the measured rounds: reading the screen costs the app time."""
+    end = time.time() + seconds
+    while True:
+        spot = p.find(pattern, below)
+        if spot or time.time() > end:
+            assert spot, (pattern, [e[0] for e in p.labels()][-50:])
+            return spot
+        time.sleep(0.5)
+
+
+def learn(p, opener, row, window, close, scroll):
+    """One slow, unmeasured round that finds the places to tap."""
+    spots = {'more': wait_for(p, opener)}
+    for _ in range(5):  # a touch right after the page appeared can get lost
+        p.tap(spots['more'], 'More')
+        end = time.time() + 5
+        while not p.has(row) and time.time() < end:
+            time.sleep(0.5)
+        if p.has(row):
+            break
+    time.sleep(1)
+    if scroll:
+        p.scroll_menu()
+    time.sleep(2)
+    spots['row'] = wait_for(p, re.escape(row) + '(,.*)?', below=p.h * 0.3)
+    p.tap(spots['row'], row)
+    wait_for(p, window)
+    time.sleep(1)
+    spots['close'] = wait_for(p, close, below=p.h * 0.3)
+    p.tap(spots['close'], close)
+    time.sleep(3)
+    p.note('learned', **spots)
+    return spots
+
+
+PEOPLE = ('Morgan Baker', 'Robin Carpenter', 'Taylor Rivers', 'Jordan Woods', 'Casey Fields')
+
+
+def chat(p, settle=4.0, rounds=5):
+    """Inbox list > plus button > Start chat > a person with a stored chat > look > Back, with another person each time."""
+    results = []
+    for name in PEOPLE[:rounds]:
+        p.note('round ' + name)
+        p.tap(wait_for(p, 'Open actions menu'), 'plus button')
+        wait_for(p, 'Start chat')
+        time.sleep(0.8)
+        p.tap(wait_for(p, 'Start chat'), 'Start chat')
+        wait_for(p, name + '.*')
+        time.sleep(2.5)  # the slide and the keyboard are done
+        row = wait_for(p, name + '.*')
+        time.sleep(0.8)
+        p.tap(row, name)
+        time.sleep(settle)
+        texts = [e[0] for e in p.labels()]
+        ok = 'Start chat' not in texts and any(name in x for x in texts)
+        p.note('round ' + name + ' window', ok=ok, texts=texts[:14])
+        results.append(ok)
+        p.tap(wait_for(p, 'Back'), 'Back')
+        time.sleep(2.5)
+    p.note('done', results=results)
+    return json.dumps(results)
+
+
+def run(name, out, rounds=5, fast=3, hard=5, hammer=10, impatient=3):
+    global PORT
+    PORT = find_port(out)
+    p = Player(out)
+    if name == 'chat':
+        return chat(p)
+    opener, row, window, close, scroll = SEQS[name]
+    if name == 'switch':
+        time.sleep(20)  # until the made-up GPS trip runs
+    main_version = open(os.path.join(os.path.dirname(out), 'mode.txt')).read().strip() == 'one'
+    quick = None
+    try:
+        quick = Quick(p)
+    except Exception as problem:
+        p.note('no quick touches', problem=repr(problem)[:600])
+    spots = learn(p, opener, row, window, close, scroll)
+    results = {}
+
+    def look(kind, i):
+        """Is the window there about 3 s after the press?"""
+        ok = p.sees(window)
+        p.note(f'{kind} {i} window', ok=ok)
+        results.setdefault(kind, []).append(ok)
+        if not ok:
+            time.sleep(1.5)
+            p.note(f'{kind} {i} late look', late=p.sees(window), texts=[e[0] for e in p.labels()][-14:])
+        return ok
+
+    def tidy(settle):
+        """Back to the plain page, whatever is open."""
+        for _ in range(4):
+            if p.sees(window):
+                p.tap(spots['close'], close)
+            elif p.has(row):
+                p.tap((p.w / 2, 90), 'outside')
+            else:
+                break
+            time.sleep(1.2)
+        else:
+            p.note('not tidy', texts=[e[0] for e in p.labels()][-14:])
+        time.sleep(settle)
+
+    def open_menu(settle):
+        p.tap(spots['more'], 'More')
+        time.sleep(1.2)
+        if scroll:
+            p.scroll_menu()
+            time.sleep(settle)
+
+    for i in range(1, rounds + 1):  # calm: every step has come to rest before the next one
+        p.note(f'calm {i}')
+        open_menu(2.2)  # the scroll bar has faded, so the film rests until the press
+        p.tap(spots['row'], row)
+        time.sleep(2.6)
+        look('calm', i)
+        time.sleep(0.4)
+        p.tap(spots['close'], close)
+        time.sleep(1.5)
+
+    for i, more_time in enumerate((0.25, 0.1, 0.0)[:fast], 1):  # as fast as the test driver can: 0.45 s from touch to touch, plus this
+        p.note(f'fast {i}', gap=round(0.45 + more_time, 2))
+        p.tap(spots['more'], 'More')
+        time.sleep(more_time)
+        if scroll:
+            p.scroll_menu()
+            time.sleep(0.35)  # a touch on a list that still rolls only stops it
+        p.tap(spots['row'], row)
+        time.sleep(2.6)
+        look('fast', i)
+        tidy(0.8)
+
+    if quick:
+        # Do the clicks land where they should? One menu opened and closed again
+        quick.play((0, spots['more'], 'More'))
+        time.sleep(1.5)
+        lands = p.has(row)
+        p.note('quick touches work' if lands else 'quick touches miss', screen=[e[0] for e in p.labels()][:8])
+        tidy(1)
+        quick = quick if lands else None
+
+    if quick:
+        for i, gap in enumerate((90, 140, 200, 260, 340)[:hard], 1):
+            p.note(f'twice {i}', gap=gap)
+            open_menu(1.2)
+            quick.play((0, spots['row'], row), (gap, spots['row'], row))
+            time.sleep(2.6)
+            look('twice', i)
+            tidy(1.8)
+            p.note(f'twice {i} second window', second=p.sees(window))
+
+        # Close the window and go for the menu again at once
+        open_menu(1.2)
+        p.tap(spots['row'], row)
+        time.sleep(3)
+        for i, gap in enumerate((550, 420, 320, 220, 120)[:hard], 1):
+            p.note(f'again {i}', gap=gap)
+            if scroll:
+                quick.play((0, spots['close'], close), (gap, spots['more'], 'More'))
+                time.sleep(0.5)
+                p.scroll_menu()
+                time.sleep(0.8)
+                p.tap(spots['row'], row)
+            else:
+                quick.play((0, spots['close'], close), (gap, spots['more'], 'More'), (gap + 450, spots['row'], row))
+            time.sleep(2.6)
+            if not look('again', i):  # the touch on More fell on the window that was still closing: start over for the next gap
+                tidy(0.8)
+                open_menu(1.2)
+                p.tap(spots['row'], row)
+                time.sleep(3)
+        tidy(1.2)
+
+        if not scroll and hammer:  # menu, row, window, close, again and again without a pause
+            stay = 2300 if main_version else 1300
+            steps, notes = [], []
+            for i in range(hammer):
+                begin = i * (480 + stay + 450)
+                steps += [(begin, spots['more'], 'More'), (begin + 480, spots['row'], row), (begin + 480 + stay, spots['close'], close)]
+            before = time.time()
+            stamps = quick.play(*steps)
+            for i in range(hammer):
+                p.log.write(json.dumps({'t': stamps[i * 3] - 0.02, 'what': f'hammer {i + 1}'}) + '\n')
+            p.note('hammer over', seconds=round(time.time() - before, 1))
+            tidy(1.2)
+
+        for i in range(1, impatient + 1):  # nothing seems to happen, so the user presses More again
+            p.note(f'impatient {i}')
+            open_menu(1.2)
+            quick.play((0, spots['row'], row), (800, spots['more'], 'More'))
+            time.sleep(3)
+            p.note(f'impatient {i} screen', window=p.sees(window), menu=p.has(row), texts=[e[0] for e in p.labels()][-14:])
+            time.sleep(1.5)
+            tidy(1)
+            # does the normal way still work after that?
+            open_menu(1.2)
+            p.tap(spots['row'], row)
+            time.sleep(2.6)
+            look('after impatient', i)
+            tidy(1)
+    p.note('done', results=results)
+    return json.dumps(results)

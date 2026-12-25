@@ -1,0 +1,6 @@
+pm6 h2-js1 paid.yaml one
+pf6 h2-js1 paid.yaml two
+rm6 h2-js1 report.yaml one
+rf6 h2-js1 report.yaml two
+uf6 h2-js3 unapprove.yaml two
+sf6 h2-js3 switch.yaml two
