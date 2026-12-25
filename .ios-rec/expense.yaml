@@ -1,0 +1,31 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: 'Account(, .*)?|More'
+    timeout: 180000
+- openLink: new-expensify://r/5200000000000001
+# iOS may ask "Open in ...?" first; on a slow machine that takes a while to show
+- extendedWaitUntil:
+    visible: 'Open|.*Blue Door Hotel.*'
+    timeout: 60000
+- tapOn:
+    text: 'Open'
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Blue Door Hotel.*'
+    timeout: 90000
+- extendedWaitUntil:
+    visible: 'More'
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: expense-start
+- runScript:
+    file: drive.js
+    env:
+      SEQ: 'expense'
+- takeScreenshot: expense-end
