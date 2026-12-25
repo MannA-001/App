@@ -1,0 +1,27 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: 'Account(, .*)?|More'
+    timeout: 180000
+- openLink: new-expensify://r/5100000000000003
+- tapOn:
+    text: 'Open'
+    optional: true
+- extendedWaitUntil:
+    visible: 'Office supplies.*'
+    timeout: 90000
+- extendedWaitUntil:
+    visible: 'More'
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: paid-start
+- runScript:
+    file: drive.js
+    env:
+      SEQ: 'paid'
+- takeScreenshot: paid-end
