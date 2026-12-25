@@ -1,0 +1,89 @@
+# Records an iOS simulator video of a Maestro flow. Pushed only to ios-rec/** branches on the fork.
+# Native app = Expensify's prebuilt "New Expensify Dev" simulator build from the public Rock S3 cache
+# (name in .ios-rec/artifact.txt), so nothing native is compiled.
+# JS: prebuilt Hermes bundles from the fork release "ios-rec-bundles", served on :8081 by fake-metro.py.
+# run.sh runs the list in tasks.txt.
+name: iOS record
+
+on:
+  push:
+    branches: ['ios-rec/**']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    # The prebuilt app is universal (x86_64 + arm64). Race Apple silicon (fast, sometimes no capacity) against
+    # Intel (slow, always available); the first to upload its recording cancels the other.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      actions: write
+      contents: write
+    timeout-minutes: 200
+    env:
+      STANDALONE_NEW_DOT: 'true'
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+      # The XCTest driver takes minutes to come up on the Intel runner
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '600000'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .ios-rec
+            .nvmrc
+
+      - name: Download prebuilt simulator app
+        run: |
+          ARTIFACT=$(tr -d '[:space:]' < .ios-rec/artifact.txt)
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o app.zip "https://ad-hoc-expensify-cash.s3.us-east-1.amazonaws.com/rock-artifacts/${ARTIFACT}.zip"
+          mkdir -p prebuilt && unzip -q app.zip -d prebuilt
+          # Rock wraps the .app as app.tar.gz inside the zip
+          for t in prebuilt/*.tar.gz; do [ -e "$t" ] && tar -xzf "$t" -C prebuilt; done
+          APP=$(find prebuilt -maxdepth 4 -name '*.app' -type d | head -1)
+          [ -n "$APP" ] || { find prebuilt -maxdepth 3; exit 1; }
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          echo "BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" >> "$GITHUB_ENV"
+
+      - name: Boot simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | test("^iPhone 1[5-7]( Pro)?$"))] | last | .udid')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          # The recording has to show the on-screen keyboard, without its first-run tips
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          /usr/libexec/PlistBuddy -c "Add :DevicePreferences:$UDID:ConnectHardwareKeyboard bool false" ~/Library/Preferences/com.apple.iphonesimulator.plist || true
+          # Boot finishes in the background while the JS is prepared
+          xcrun simctl boot "$UDID"
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o maestro.zip https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.13.0/maestro.zip
+          unzip -q maestro.zip -d "$HOME"
+          echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Install app on simulator
+        run: |
+          mkdir -p out
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl list devices booted | tee out/device.txt; xcrun simctl list runtimes >> out/device.txt
+          xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+          xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences KeyboardDidShowProductivityTutorial -bool true
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+
+      - name: Record flows
+        env:
+          RUNNER_LABEL: ${{ matrix.runner }}
+        run: bash .ios-rec/run.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-rec-${{ matrix.runner }}
+          path: out
