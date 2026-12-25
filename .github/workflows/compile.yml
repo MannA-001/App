@@ -1,0 +1,25 @@
+# Turns a prepared JS bundle from the fork release "ios-rec-bundles" into bytecode. Pushed only to ios-rec/** branches on the fork.
+name: Compile
+on:
+  push:
+    branches: ['ios-rec/**']
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .ios-rec
+      - run: |
+          NAME=$(tr -d '[:space:]' < .ios-rec/bundle.txt)
+          mkdir w && cd w
+          gh release download ios-rec-bundles -R "$GITHUB_REPOSITORY" -p "$NAME-src.tar.gz" -O - | tar -xzf -
+          npm pack hermes-compiler@260318099.0.5 && mkdir hc && tar -xzf hermes-compiler-*.tgz -C hc
+          time hc/package/hermesc/linux64-bin/hermesc -emit-binary -O -out main.hbc main.jsbundle > hermesc.log 2>&1 || { tail hermesc.log; exit 1; }
+          tar --owner=0 --group=0 -czf "$NAME.tar.gz" main.hbc assets
+          gh release upload ios-rec-bundles "$NAME.tar.gz" -R "$GITHUB_REPOSITORY" --clobber
