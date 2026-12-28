@@ -1,0 +1,58 @@
+appId: ${APP_ID}
+---
+- repeat:
+    times: 3
+    commands:
+    - extendedWaitUntil:
+        visible: Import contacts
+        timeout: 90000
+    - doubleTapOn:
+        text: .*gus@example.com.*
+        delay: 80
+        optional: true
+    - extendedWaitUntil:
+        notVisible: Import contacts
+        timeout: 9000
+        optional: true
+- repeat:
+    times: 3
+    commands:
+    - extendedWaitUntil:
+        visible: Import contacts
+        timeout: 90000
+    - doubleTapOn:
+        text: .*gus@example.com.*
+        delay: 200
+        optional: true
+    - extendedWaitUntil:
+        notVisible: Import contacts
+        timeout: 9000
+        optional: true
+- repeat:
+    times: 3
+    commands:
+    - extendedWaitUntil:
+        visible: Import contacts
+        timeout: 90000
+    - doubleTapOn:
+        text: .*fay@example.com.*
+        delay: 80
+        optional: true
+    - extendedWaitUntil:
+        notVisible: Import contacts
+        timeout: 9000
+        optional: true
+- repeat:
+    times: 3
+    commands:
+    - extendedWaitUntil:
+        visible: Import contacts
+        timeout: 90000
+    - doubleTapOn:
+        text: .*fay@example.com.*
+        delay: 200
+        optional: true
+    - extendedWaitUntil:
+        notVisible: Import contacts
+        timeout: 9000
+        optional: true
