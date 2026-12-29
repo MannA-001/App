@@ -1,0 +1,52 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: 'Account(, .*)?|More'
+    timeout: 180000
+- openLink: new-expensify://search?q=type%3Aexpense%20sortBy%3Adate%20sortOrder%3Adesc
+# iOS may ask "Open in ...?" first; on a slow machine that takes a while to show
+- extendedWaitUntil:
+    visible: 'Open|.*Corner Bistro.*'
+    timeout: 60000
+# The first tap can come while the question still moves in
+- repeat:
+    times: 5
+    while:
+      visible: 'Open'
+    commands:
+      - tapOn:
+          text: 'Open'
+          optional: true
+          retryTapIfNoChange: true
+      - waitForAnimationToEnd:
+          timeout: 2500
+- extendedWaitUntil:
+    visible: '.*Corner Bistro.*'
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: spend-list
+# Select one expense the way a person does: hold the row, then Select
+- longPressOn: '.*Corner Bistro.*'
+- extendedWaitUntil:
+    visible: 'Select(, .*)?'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 4000
+- tapOn: 'Select(, .*)?'
+- extendedWaitUntil:
+    visible: '1 selected.*'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: spend-start
+- runScript:
+    file: drive.js
+    env:
+      SEQ: 'spend'
+      OPTIONS: 'rounds=5&fast=0&keyboard=0&hard=4&impatient=3'
+- takeScreenshot: spend-end

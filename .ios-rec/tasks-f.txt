@@ -1,0 +1,4 @@
+delmain1 h2-m2 report.yaml one
+delfix1 h2-m2 report.yaml two
+swfix1 h2-m2 switch-fresh.yaml two
+swmain1 h2-m2 switch-fresh.yaml one
