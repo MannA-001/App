@@ -1,0 +1,40 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: 'Account(, .*)?|More'
+    timeout: 180000
+- openLink: new-expensify://settings
+# iOS may ask "Open in ...?" first; on a slow machine that takes a while to show
+- extendedWaitUntil:
+    visible: 'Open|Switch'
+    timeout: 60000
+# The first tap can come while the question still moves in
+- repeat:
+    times: 5
+    while:
+      visible: 'Open'
+    commands:
+      - tapOn:
+          text: 'Open'
+          optional: true
+          retryTapIfNoChange: true
+      - waitForAnimationToEnd:
+          timeout: 2500
+- extendedWaitUntil:
+    visible: 'Switch'
+    timeout: 90000
+- extendedWaitUntil:
+    visible: 'Switch'
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: switch-start
+- runScript:
+    file: drive.js
+    env:
+      SEQ: 'switch'
+- takeScreenshot: switch-end
