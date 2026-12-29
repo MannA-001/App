@@ -1,0 +1,41 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: 'Account(, .*)?|More'
+    timeout: 180000
+- openLink: new-expensify://r/5100000000000002
+# iOS may ask "Open in ...?" first; on a slow machine that takes a while to show
+- extendedWaitUntil:
+    visible: 'Open|Spring fair trip.*'
+    timeout: 60000
+# The first tap can come while the question still moves in
+- repeat:
+    times: 5
+    while:
+      visible: 'Open'
+    commands:
+      - tapOn:
+          text: 'Open'
+          optional: true
+          retryTapIfNoChange: true
+      - waitForAnimationToEnd:
+          timeout: 2500
+- extendedWaitUntil:
+    visible: 'Spring fair trip.*'
+    timeout: 90000
+- extendedWaitUntil:
+    visible: 'More'
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: report-start
+- runScript:
+    file: drive.js
+    env:
+      SEQ: 'report'
+      OPTIONS: 'rounds=1&fast=0&hard=0&hammer=0&keyboard=0&impatient=0&sweep=1'
+- takeScreenshot: report-end
