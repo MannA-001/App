@@ -117,10 +117,10 @@ index 513d87f5e41..ace96bddc13 100644
      "lefthook": "2.1.9",
 diff --git a/patches/jest-runtime/details.md b/patches/jest-runtime/details.md
 new file mode 100644
-index 00000000000..0f011caf260
+index 00000000000..7c6dfa062f4
 --- /dev/null
 +++ b/patches/jest-runtime/details.md
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,49 @@
 +# `jest-runtime` patches
 +
 +### [jest-runtime+30.5.2+001+skip-source-read-when-transform-is-cached.patch](jest-runtime+30.5.2+001+skip-source-read-when-transform-is-cached.patch)
@@ -153,6 +153,21 @@ index 00000000000..0f011caf260
 +    ```
 +
 +- Upstream PR/issue: https://github.com/jestjs/jest/pull/16816 (only covers Jest's own files)
++- E/App issue: https://github.com/Expensify/App/issues/111421
++- PR introducing patch: https://github.com/Expensify/App/pull/111425
++
++### [jest-runtime+30.5.2+003+copy-coverage-faster.patch](jest-runtime+30.5.2+003+copy-coverage-faster.patch)
++
++- Reason:
++
++    ```
++    After every test file, Jest copies the coverage of every module that file loaded. It rebuilt all of it property by
++    property, which took about a quarter of the CPU time of a CI test job. Coverage is plain data, so this patch copies it
++    with the small function that Jest has merged. The copy is identical.
++    Remove this patch when we update to the first Jest release after 30.5.2.
++    ```
++
++- Upstream PR/issue: https://github.com/jestjs/jest/pull/16821
 +- E/App issue: https://github.com/Expensify/App/issues/111421
 +- PR introducing patch: https://github.com/Expensify/App/pull/111425
 diff --git a/patches/jest-runtime/jest-runtime+30.5.2+001+skip-source-read-when-transform-is-cached.patch b/patches/jest-runtime/jest-runtime+30.5.2+001+skip-source-read-when-transform-is-cached.patch
@@ -224,3 +239,49 @@ index 00000000000..fedf1117430
 +           (0, _jestUtil().invariant)(_nodeCapabilities.runtimeSupportsVmModules, 'You need to run with a version of node that supports ES Modules in the VM API. See https://jestjs.io/docs/ecmascript-modules');
 +           return this.dynamicImport(specifier, scriptFilename, vmContext, importAttributes, rest[0]);
 +         },
+diff --git a/patches/jest-runtime/jest-runtime+30.5.2+003+copy-coverage-faster.patch b/patches/jest-runtime/jest-runtime+30.5.2+003+copy-coverage-faster.patch
+new file mode 100644
+index 00000000000..8da3a17a277
+--- /dev/null
++++ b/patches/jest-runtime/jest-runtime+30.5.2+003+copy-coverage-faster.patch
+@@ -0,0 +1,40 @@
++diff --git a/node_modules/jest-runtime/build/index.js b/node_modules/jest-runtime/build/index.js
++index 6934dac..133b03a 100644
++--- a/node_modules/jest-runtime/build/index.js
+++++ b/node_modules/jest-runtime/build/index.js
++@@ -4785,6 +4785,26 @@ const getModuleNameMapper = config => {
++   }
++   return null;
++ };
+++// Copies Istanbul coverage. It's plain data, so this small copy does the same
+++// as `deepCyclicCopy` in a fraction of the time. It doesn't call methods of
+++// `value`, because a test can change those.
+++function copyCoverage(value) {
+++  if (typeof value !== 'object' || value === null) {
+++    return value;
+++  }
+++  if (Array.isArray(value)) {
+++    return Array.from({
+++      length: value.length
+++    }, (_, index) => copyCoverage(value[index]));
+++  }
+++  const copy = {};
+++  for (const key in value) {
+++    if (Object.hasOwn(value, key)) {
+++      copy[key] = copyCoverage(value[key]);
+++    }
+++  }
+++  return copy;
+++}
++ class Runtime {
++   fileCache;
++   _config;
++@@ -5179,7 +5199,7 @@ class Runtime {
++     return this.v8Coverage.stop();
++   }
++   getAllCoverageInfoCopy() {
++-    return (0, _jestUtil().deepCyclicCopy)(this._environment.global.__coverage__);
+++    return copyCoverage(this._environment.global.__coverage__);
++   }
++   getAllV8CoverageInfoCopy() {
++     return this.v8Coverage.getResult();
