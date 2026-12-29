@@ -77,7 +77,7 @@ index 864d9a58da7..4babf5bbded 100644
  export default resolver;
  export {resolver as sync};
 diff --git a/package-lock.json b/package-lock.json
-index ed5af6b6251..0f7f806f8e9 100644
+index f636203c6d0..06fa0780cb3 100644
 --- a/package-lock.json
 +++ b/package-lock.json
 @@ -272,7 +272,7 @@
@@ -89,7 +89,7 @@ index ed5af6b6251..0f7f806f8e9 100644
          "jest-transformer-svg": "^2.0.1",
          "knip": "^6.34.0",
          "lefthook": "2.1.9",
-@@ -37087,9 +37087,9 @@
+@@ -37092,9 +37092,9 @@
        }
      },
      "node_modules/jest-expo": {
@@ -103,7 +103,7 @@ index ed5af6b6251..0f7f806f8e9 100644
        "license": "MIT",
        "dependencies": {
 diff --git a/package.json b/package.json
-index 8e96cd5c6b4..7fd8ea335f7 100644
+index 513d87f5e41..ace96bddc13 100644
 --- a/package.json
 +++ b/package.json
 @@ -349,7 +349,7 @@
@@ -117,10 +117,10 @@ index 8e96cd5c6b4..7fd8ea335f7 100644
      "lefthook": "2.1.9",
 diff --git a/patches/jest-runtime/details.md b/patches/jest-runtime/details.md
 new file mode 100644
-index 00000000000..cf12f349f04
+index 00000000000..0f011caf260
 --- /dev/null
 +++ b/patches/jest-runtime/details.md
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,34 @@
 +# `jest-runtime` patches
 +
 +### [jest-runtime+30.5.2+001+skip-source-read-when-transform-is-cached.patch](jest-runtime+30.5.2+001+skip-source-read-when-transform-is-cached.patch)
@@ -129,12 +129,13 @@ index 00000000000..cf12f349f04
 +
 +    ```
 +    Jest read the source of every module again in every test file, even when its transformed code was already in memory.
-+    With this patch it only reads the source when the transform is not cached. It is the same change as the upstream PR.
++    With this patch it only reads the source when the transform is not cached. Jest has merged the same change.
++    Remove this patch when we update to the first Jest release after 30.5.2.
 +    ```
 +
-+- Upstream PR/issue: https://github.com/jestjs/jest/pull/16505
-+- E/App issue: To be added
-+- PR introducing patch: To be added
++- Upstream PR/issue: https://github.com/jestjs/jest/pull/16477
++- E/App issue: https://github.com/Expensify/App/issues/111421
++- PR introducing patch: https://github.com/Expensify/App/pull/111425
 +
 +### [jest-runtime+30.5.2+002+reuse-compiled-code-between-test-files.patch](jest-runtime+30.5.2+002+reuse-compiled-code-between-test-files.patch)
 +
@@ -147,11 +148,13 @@ index 00000000000..cf12f349f04
 +    dynamic import in another way fails with ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING; no installed package does that.
 +    V8 reuses the code the same way for every Jest project that doesn't set the flag. Like there, coverage has to come
 +    from Istanbul (our default): with --coverageProvider=v8, reused code loses branch details.
++    Jest has merged the same idea, but only for its own files, so App code still needs this patch after that release.
++    Remove it when we stop setting --experimental-vm-modules, or when Jest reuses the compiled code of App files too.
 +    ```
 +
-+- Upstream PR/issue: To be added
-+- E/App issue: To be added
-+- PR introducing patch: To be added
++- Upstream PR/issue: https://github.com/jestjs/jest/pull/16816 (only covers Jest's own files)
++- E/App issue: https://github.com/Expensify/App/issues/111421
++- PR introducing patch: https://github.com/Expensify/App/pull/111425
 diff --git a/patches/jest-runtime/jest-runtime+30.5.2+001+skip-source-read-when-transform-is-cached.patch b/patches/jest-runtime/jest-runtime+30.5.2+001+skip-source-read-when-transform-is-cached.patch
 new file mode 100644
 index 00000000000..52d9c193a8c
