@@ -1,0 +1,4 @@
+swmain1 h2-m1 switch-fresh.yaml one
+swfix1 h2-m1 switch-fresh.yaml two
+swmain2 h2-m1 switch-fresh.yaml one
+swfix2 h2-m1 switch-fresh.yaml two

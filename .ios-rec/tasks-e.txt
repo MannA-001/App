@@ -1,0 +1,4 @@
+spmain1 h2-m1 spend.yaml one
+spfix1 h2-m1 spend.yaml two
+spmain2 h2-m1 spend.yaml one
+spfix2 h2-m1 spend.yaml two

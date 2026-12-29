@@ -1,0 +1,23 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    appId: ${APP_ID}
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: 'Inbox(, .*)?'
+    timeout: 180000
+- waitForAnimationToEnd:
+    timeout: 8000
+- tapOn: 'Inbox(, .*)?'
+- extendedWaitUntil:
+    visible: 'Morgan Baker.*'
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: chat-start
+- runScript:
+    file: drive.js
+    env:
+      SEQ: 'chat'
+- takeScreenshot: chat-end

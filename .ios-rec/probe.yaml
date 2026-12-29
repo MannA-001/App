@@ -1,0 +1,12 @@
+appId: com.apple.Preferences
+---
+- launchApp:
+    appId: com.apple.Preferences
+- extendedWaitUntil:
+    visible: 'General'
+    timeout: 300000
+- tapOn: 'General'
+- waitForAnimationToEnd:
+    timeout: 4000
+- scroll
+- scroll
